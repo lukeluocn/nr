@@ -348,7 +348,8 @@ NrFhControl::DoUpdateActiveUesMap(
         uint64_t fhDlThr = GetFhThr(bwpId,
                                     static_cast<uint32_t>(alloc.m_dci->m_mcs),
                                     static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
-                                    alloc.m_dci->m_rank);
+                                    alloc.m_dci->m_rank,
+                                    static_cast<uint32_t>(alloc.m_dci->m_numSym));
         if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
         {
             NS_LOG_DEBUG("Create pair for m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
@@ -454,7 +455,11 @@ NrFhControl::GetNumberActiveBwps() const
 }
 
 bool
-NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank)
+NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId,
+                                    uint32_t mcs,
+                                    uint32_t nRegs,
+                                    uint8_t dlRank,
+                                    uint8_t numSym)
 {
     NS_LOG_INFO("NrFhControl::DoGetDoesAllocationFit for cell: " << m_physicalCellId << " bwpId: "
                                                                  << bwpId << " mcs: " << mcs
@@ -473,7 +478,8 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs
         bwpId,
         mcs,
         nRegs * static_cast<uint32_t>(m_fhSchedSapUser.at(bwpId)->GetNumRbPerRbgFromSched()),
-        dlRank);
+        dlRank,
+        numSym);
 
     if (m_allocThrPerBwp.find(bwpId) == m_allocThrPerBwp.end()) // bwpId not in the map
     {
@@ -626,9 +632,9 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
     if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
     {
         NS_LOG_DEBUG("Create pair for" << " m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
-                                       << "): " << GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank));
+                     << "): " << GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank, nSymb));
     }
-    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank);
+    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank, nSymb);
     NS_LOG_DEBUG("Update m_reqFhDlThrTracedValuePerBwp.at("
                  << bwpId << "): " << m_reqFhDlThrTracedValuePerBwp.at(bwpId));
 
@@ -701,9 +707,10 @@ NrFhControl::DoNotifyEndSlot(uint16_t bwpId, SfnSf currentSlot)
 }
 
 uint64_t
-NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) const
+NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank, uint8_t nSymb)
+    const
 {
-    uint64_t thr;
+    uint64_t thr = 0;
     uint16_t numerology = m_fhPhySapUser.at(bwpId)->GetNumerology();
     NS_ASSERT_MSG(numerology == m_numerologyPerBwp.at(bwpId),
                   " Numerology has not been configured properly for bwpId: " << bwpId);

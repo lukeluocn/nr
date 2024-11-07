@@ -469,7 +469,11 @@ class NrGnbPhy : public NrPhy
      *
      * @return true if the current allocation can fit, false if not
      */
-    bool DoesFhAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) const;
+    bool DoesFhAllocationFit(uint16_t bwpId,
+                             uint32_t mcs,
+                             uint32_t nRegs,
+                             uint8_t dlRank,
+                             uint8_t numSym) const;
 
     // FFR SAPs
     NrFhPhySapUser* m_nrFhPhySapUser{nullptr};         //!< FH Control SAP user

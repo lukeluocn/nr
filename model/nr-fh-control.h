@@ -246,13 +246,18 @@ class NrFhControl : public Object
      *        fit in the available FH bandwidth.
      *
      * @param bwpId the BWP ID
-     * @param rnti the allocated MCS
+     * @param mcs the allocated MCS
      * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param numSym the number of allocated OFDM symbols
      *
      * @return true if the current allocation can fit, false if not
      */
-    bool DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank);
+    bool DoGetDoesAllocationFit(uint16_t bwpId,
+                                uint32_t mcs,
+                                uint32_t nRegs,
+                                uint8_t dlRank,
+                                uint8_t numSym);
 
     /**
      * @brief Returns the maximum MCS that can be assigned to a
@@ -311,10 +316,15 @@ class NrFhControl : public Object
      * @param mcs the allocated MCS
      * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param numSym the number of allocated symbols
      *
      * @return the calculated FH throughput
      */
-    uint64_t GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) const;
+    uint64_t GetFhThr(uint16_t bwpId,
+                      uint32_t mcs,
+                      uint32_t nRegs,
+                      uint8_t dlRank,
+                      uint8_t numSym) const;
 
     /**
      * @brief Returns the number of all active BWPs, i.e., BWPs with new data
