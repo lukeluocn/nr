@@ -147,7 +147,7 @@ NrMacSchedulerOfdma::ShouldScheduleUeBasedOnFronthaul(
         GetUe(*schedInfoIt)->m_rnti,
         GetUe(*schedInfoIt)->m_dlRank); // maxAssignable is in REGs
     // set a minimum of the maxAssignable equal to 5 RBGs
-    maxAssignable = std::max(maxAssignable, 5 * resourcesAssignable);
+    // maxAssignable = std::max(maxAssignable, 5 * resourcesAssignable);
 
     // the minimum allocation is one resource in freq, containing rbgAssignable
     // in time (REGs)
