@@ -420,6 +420,13 @@ class NrFhControl : public Object
 
     NrEesmT1 nrEesmT1; //!< MCS table 1
     NrEesmT2 nrEesmT2; //!< MCS table 2
+
+    // Parameters to calculate different Functional Split (FS) capacities
+    uint32_t m_prDl = 150e6; // PR
+    uint32_t m_crDl = 5e6;
+    uint32_t m_bwDlRef = 20e6; // Reference BW
+    uint32_t m_RankDlRef = 2;  // Reference Nl (layers or MIMO streams)
+    uint32_t m_MDlRef = 6;     // Reference Modulation
 };
 
 } // end namespace ns3

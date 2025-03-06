@@ -718,35 +718,48 @@ NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRa
         MicroSeconds(static_cast<uint16_t>(1000 / std::pow(2, numerology))); // slot length
 
     auto overheadMac = 0;
-    auto effectiveModulationOrder = 32;
+    const std::vector<uint8_t>* mcsMTable =
+        (m_mcsTable == 1) ? nrEesmT1.m_mcsMTable : nrEesmT2.m_mcsMTable;
+
+    uint32_t bwUeDl = 0;
+    bwUeDl = 12 * ceil(nRegs / nSymb) * (std::pow(2, numerology)) * 15 * 1e3;
 
     // Calculate the transmitted FH throughput based on the selected functional split
     switch (m_funcSplit)
     {
     case FS_6: {
-        // It is handled in the MAC layer. It represents the amount of data transmitted from the MAC
-        // layer to the PHY layer, including packets and control information
-        NS_LOG_INFO("Calculate FH throughput when FS 6 is configured");
+        // Split 6 centralizes the MAC layer. The fronthaul transmits data from the MAC
+        // layer to the PHY layer, including both packets and control information.
+        thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
+              (dlRank / (double)(m_RankDlRef)) * (mcsMTable->at(mcs) / (double)m_MDlRef);
         break;
     }
     case FS_7_3: {
-        NS_LOG_INFO("Calculate FH throughput when FS 7.3 is configured");
+        // Split 7.3 centralizes the channel coding process belonging to the PHY layer.
+        overheadMac = static_cast<uint32_t>(
+            12e6 * 1e-3 / std::pow(2, numerology)); // bits (12e6 (bps) x slot length (in s))
+
+        const std::vector<double>* mcsEcrTable =
+            (m_mcsTable == 1) ? nrEesmT1.m_mcsEcrTable : nrEesmT2.m_mcsEcrTable;
+        const double R = mcsEcrTable->at(mcs);
+        thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
+                  (dlRank / (double)(m_RankDlRef)) * (mcsMTable->at(mcs) / (double)(m_MDlRef)) *
+                  (1 / R) +
+              overheadMac;
         break;
     }
     case FS_7_2: {
         overheadMac = static_cast<uint32_t>(
             10e6 * 1e-3 / std::pow(2, numerology)); // bits (10e6 (bps) x slot length (in s))
 
-        effectiveModulationOrder =
+        uint32_t effectiveModulationOrder =
             m_enableModComp
                 ? (m_mcsTable == 1 ? nrEesmT1.m_mcsMTable->at(mcs) : nrEesmT2.m_mcsMTable->at(mcs))
                 : 32;
 
         uint8_t overheadDyn = (m_enableModComp ? m_overheadDyn : 0);
-        thr = ((12 * effectiveModulationOrder * nRegs * dlRank) + overheadDyn + overheadMac +
-               (12 * 2 * 10)) /
+        thr = ((12 * effectiveModulationOrder * nRegs * dlRank) + overheadDyn + overheadMac) /
               slotLength.GetSeconds();
-        // added 10 RBs of DCI overhead over 1 symbol, encoded with QPSK
         break;
     }
     case FS_7_1: {
