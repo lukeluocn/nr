@@ -775,7 +775,11 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
         break;
     }
     case FS_7_1: {
-        NS_LOG_INFO("Calculate FH throughput when FS 7.1 is configured");
+        overheadMac = static_cast<uint32_t>(
+            2e6 * 1e-3 / std::pow(2, numerology)); // bits (2e6 (bps) x slot length (in s))
+
+        thr = (12 * 32 * params.m_nRegs * params.m_antennaPorts + overheadMac) /
+              slotLength.GetSeconds();
         break;
     }
     default: {
