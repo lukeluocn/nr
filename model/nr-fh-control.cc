@@ -345,11 +345,12 @@ NrFhControl::DoUpdateActiveUesMap(
                              << " RNTI: " << rnti);
 
         // Create/Update FH DL Throughput per BWP
-        uint64_t fhDlThr = GetFhThr(bwpId,
-                                    static_cast<uint32_t>(alloc.m_dci->m_mcs),
-                                    static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
-                                    alloc.m_dci->m_rank,
-                                    static_cast<uint32_t>(alloc.m_dci->m_numSym));
+        FhThrParams fhThrparams = {bwpId,
+                                   static_cast<uint32_t>(alloc.m_dci->m_mcs),
+                                   static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
+                                   alloc.m_dci->m_rank,
+                                   alloc.m_dci->m_numSym};
+        uint64_t fhDlThr = GetFhThr(fhThrparams);
         if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
         {
             NS_LOG_DEBUG("Create pair for m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
@@ -474,12 +475,13 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId,
     {
         numOfActiveBwps++;
     }
-    uint64_t thr = GetFhThr(
+    FhThrParams fhThrparams = {
         bwpId,
         mcs,
         nRegs * static_cast<uint32_t>(m_fhSchedSapUser.at(bwpId)->GetNumRbPerRbgFromSched()),
         dlRank,
-        numSym);
+        numSym};
+    uint64_t thr = GetFhThr(fhThrparams);
 
     if (m_allocThrPerBwp.find(bwpId) == m_allocThrPerBwp.end()) // bwpId not in the map
     {
@@ -629,12 +631,13 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
     // update FH trace and AI trace
     NS_LOG_DEBUG("Update Traces based on Dropped Data");
     // bwpId not in the map
+    FhThrParams fhThrparams = {bwpId, mcs, (numRbs * nSymb), dlRank, nSymb};
     if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
     {
         NS_LOG_DEBUG("Create pair for" << " m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
-                     << "): " << GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank, nSymb));
+                     << "): " << GetFhThr(fhThrparams));
     }
-    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank, nSymb);
+    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(fhThrparams);
     NS_LOG_DEBUG("Update m_reqFhDlThrTracedValuePerBwp.at("
                  << bwpId << "): " << m_reqFhDlThrTracedValuePerBwp.at(bwpId));
 
@@ -707,13 +710,12 @@ NrFhControl::DoNotifyEndSlot(uint16_t bwpId, SfnSf currentSlot)
 }
 
 uint64_t
-NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank, uint8_t nSymb)
-    const
+NrFhControl::GetFhThr(const FhThrParams& params) const
 {
     uint64_t thr = 0;
-    uint16_t numerology = m_fhPhySapUser.at(bwpId)->GetNumerology();
-    NS_ASSERT_MSG(numerology == m_numerologyPerBwp.at(bwpId),
-                  " Numerology has not been configured properly for bwpId: " << bwpId);
+    uint16_t numerology = m_fhPhySapUser.at(params.m_bwpId)->GetNumerology();
+    NS_ASSERT_MSG(numerology == m_numerologyPerBwp.at(params.m_bwpId),
+                  " Numerology has not been configured properly for bwpId: " << params.m_bwpId);
     Time slotLength =
         MicroSeconds(static_cast<uint16_t>(1000 / std::pow(2, numerology))); // slot length
 
@@ -722,7 +724,7 @@ NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRa
         (m_mcsTable == 1) ? nrEesmT1.m_mcsMTable : nrEesmT2.m_mcsMTable;
 
     uint32_t bwUeDl = 0;
-    bwUeDl = 12 * ceil(nRegs / nSymb) * (std::pow(2, numerology)) * 15 * 1e3;
+    bwUeDl = 12 * ceil(params.m_nRegs / params.m_numSym) * (std::pow(2, numerology)) * 15 * 1e3;
 
     // Calculate the transmitted FH throughput based on the selected functional split
     switch (m_funcSplit)
@@ -731,7 +733,8 @@ NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRa
         // Split 6 centralizes the MAC layer. The fronthaul transmits data from the MAC
         // layer to the PHY layer, including both packets and control information.
         thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
-              (dlRank / (double)(m_RankDlRef)) * (mcsMTable->at(mcs) / (double)m_MDlRef);
+              (params.m_dlRank / (double)(m_RankDlRef)) *
+              (mcsMTable->at(params.m_mcs) / (double)m_MDlRef);
         break;
     }
     case FS_7_3: {
@@ -741,10 +744,10 @@ NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRa
 
         const std::vector<double>* mcsEcrTable =
             (m_mcsTable == 1) ? nrEesmT1.m_mcsEcrTable : nrEesmT2.m_mcsEcrTable;
-        const double R = mcsEcrTable->at(mcs);
+        const double R = mcsEcrTable->at(params.m_mcs);
         thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
-                  (dlRank / (double)(m_RankDlRef)) * (mcsMTable->at(mcs) / (double)(m_MDlRef)) *
-                  (1 / R) +
+                  (params.m_dlRank / (double)(m_RankDlRef)) *
+                  (mcsMTable->at(params.m_mcs) / (double)(m_MDlRef)) * (1 / R) +
               overheadMac;
         break;
     }
@@ -753,12 +756,13 @@ NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRa
             10e6 * 1e-3 / std::pow(2, numerology)); // bits (10e6 (bps) x slot length (in s))
 
         uint32_t effectiveModulationOrder =
-            m_enableModComp
-                ? (m_mcsTable == 1 ? nrEesmT1.m_mcsMTable->at(mcs) : nrEesmT2.m_mcsMTable->at(mcs))
-                : 32;
+            m_enableModComp ? (m_mcsTable == 1 ? nrEesmT1.m_mcsMTable->at(params.m_mcs)
+                                               : nrEesmT2.m_mcsMTable->at(params.m_mcs))
+                            : 32;
 
         uint8_t overheadDyn = (m_enableModComp ? m_overheadDyn : 0);
-        thr = ((12 * effectiveModulationOrder * nRegs * dlRank) + overheadDyn + overheadMac) /
+        thr = ((12 * effectiveModulationOrder * params.m_nRegs * params.m_dlRank) + overheadDyn +
+               overheadMac) /
               slotLength.GetSeconds();
         break;
     }

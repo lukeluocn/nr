@@ -188,6 +188,30 @@ class NrFhControl : public Object
      */
     void SetFunctionalSplit(FunctionalSplit fs);
 
+    struct FhThrParams
+    {
+        uint16_t m_bwpId;
+        uint32_t m_mcs;
+        uint32_t m_nRegs;
+        uint8_t m_dlRank;
+        uint32_t m_numSym;
+
+        FhThrParams(uint16_t bwpId,
+                    uint32_t mcs,
+                    uint32_t nRegs,
+                    uint8_t dlRank,
+                    uint32_t numSym)
+            : m_bwpId(bwpId),
+              m_mcs(mcs),
+              m_nRegs(nRegs),
+              m_dlRank(dlRank),
+              m_numSym(numSym)
+        {
+        }
+    };
+
+    FhThrParams params{0, 0, 0, 0, 0};
+
   private:
     /**
      * @brief Get the FH Control method.
@@ -320,11 +344,7 @@ class NrFhControl : public Object
      *
      * @return the calculated FH throughput
      */
-    uint64_t GetFhThr(uint16_t bwpId,
-                      uint32_t mcs,
-                      uint32_t nRegs,
-                      uint8_t dlRank,
-                      uint8_t numSym) const;
+    uint64_t GetFhThr(const FhThrParams& params) const;
 
     /**
      * @brief Returns the number of all active BWPs, i.e., BWPs with new data
