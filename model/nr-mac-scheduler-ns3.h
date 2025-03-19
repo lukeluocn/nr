@@ -357,6 +357,7 @@ class NrMacSchedulerNs3 : public NrMacScheduler
     uint8_t GetDlCtrlSyms() const override;
     uint8_t GetUlCtrlSyms() const override;
     bool IsMaxSrsReached() const override;
+    void DoSetAntennaPort(uint16_t antennaPorts) override;
 
     /**
      * @brief Assign a fixed random variable stream number to the random variables
@@ -910,7 +911,10 @@ class NrMacSchedulerNs3 : public NrMacScheduler
                              uint32_t mcs,
                              uint32_t nRegs,
                              uint8_t dlRank,
-                             uint8_t numSym) const;
+                             uint8_t numSym,
+                             uint16_t antennaPorts) const;
+
+    uint16_t GetAntennaPort() const;
 
     // FFR SAPs
     NrFhSchedSapUser* m_nrFhSchedSapUser{nullptr};         //!< FH Control SAP user
@@ -1002,6 +1006,8 @@ class NrMacSchedulerNs3 : public NrMacScheduler
 
     TracedCallback<uint16_t, uint16_t, const std::shared_ptr<NrMacSchedulerUeInfo>&>
         m_csiFeedbackReceived; //!< Traced callback to access CSI feedback
+
+    uint16_t m_antennaPorts;
 };
 
 } // namespace ns3

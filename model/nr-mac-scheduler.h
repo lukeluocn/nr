@@ -233,6 +233,8 @@ class NrMacScheduler : public Object
     virtual void DoSchedDlRachInfoReq(
         const NrMacSchedSapProvider::SchedDlRachInfoReqParameters& params) = 0;
 
+    virtual void DoSetAntennaPort(uint16_t antennaPorts) = 0;
+
     /**
      * @brief Retrieve the number of DL ctrl symbols configured in the scheduler
      * @return the number of DL ctrl symbols

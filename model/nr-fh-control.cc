@@ -11,6 +11,9 @@
 #include "ns3/object.h"
 #include "ns3/uinteger.h"
 
+#include "ns3/phased-array-model.h"
+#include "ns3/uniform-planar-array.h"
+
 namespace ns3
 {
 
@@ -324,7 +327,8 @@ void
 NrFhControl::DoUpdateActiveUesMap(
     uint16_t bwpId,
     const std::deque<VarTtiAllocInfo>& allocation,
-    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap)
+    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+    uint16_t antennaPorts)
 {
     for (const auto& alloc : allocation)
     {
@@ -349,7 +353,8 @@ NrFhControl::DoUpdateActiveUesMap(
                                    static_cast<uint32_t>(alloc.m_dci->m_mcs),
                                    static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
                                    alloc.m_dci->m_rank,
-                                   alloc.m_dci->m_numSym};
+                                   alloc.m_dci->m_numSym,
+                                   antennaPorts};
         uint64_t fhDlThr = GetFhThr(fhThrparams);
         if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
         {
@@ -460,7 +465,8 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId,
                                     uint32_t mcs,
                                     uint32_t nRegs,
                                     uint8_t dlRank,
-                                    uint8_t numSym)
+                                    uint8_t numSym,
+                                    uint16_t antennaPorts)
 {
     NS_LOG_INFO("NrFhControl::DoGetDoesAllocationFit for cell: " << m_physicalCellId << " bwpId: "
                                                                  << bwpId << " mcs: " << mcs
@@ -480,7 +486,8 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId,
         mcs,
         nRegs * static_cast<uint32_t>(m_fhSchedSapUser.at(bwpId)->GetNumRbPerRbgFromSched()),
         dlRank,
-        numSym};
+        numSym,
+        antennaPorts};
     uint64_t thr = GetFhThr(fhThrparams);
 
     if (m_allocThrPerBwp.find(bwpId) == m_allocThrPerBwp.end()) // bwpId not in the map
@@ -622,7 +629,8 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                               uint32_t mcs,
                                               uint32_t nRbgs,
                                               uint32_t nSymb,
-                                              uint8_t dlRank)
+                                              uint8_t dlRank,
+                                              uint16_t antennaPorts)
 {
     // in Dropping, the trace is computed from PHY layer
     uint32_t numRbs =
@@ -631,7 +639,7 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
     // update FH trace and AI trace
     NS_LOG_DEBUG("Update Traces based on Dropped Data");
     // bwpId not in the map
-    FhThrParams fhThrparams = {bwpId, mcs, (numRbs * nSymb), dlRank, nSymb};
+    FhThrParams fhThrparams = {bwpId, mcs, (numRbs * nSymb), dlRank, nSymb, antennaPorts};
     if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
     {
         NS_LOG_DEBUG("Create pair for" << " m_reqFhDlThrTracedValuePerBwp.at(" << bwpId

@@ -473,7 +473,8 @@ class NrGnbPhy : public NrPhy
                              uint32_t mcs,
                              uint32_t nRegs,
                              uint8_t dlRank,
-                             uint8_t numSym) const;
+                             uint8_t numSym,
+                             uint16_t antennaPorst) const;
 
     // FFR SAPs
     NrFhPhySapUser* m_nrFhPhySapUser{nullptr};         //!< FH Control SAP user
@@ -926,6 +927,9 @@ class NrGnbPhy : public NrPhy
     std::map<uint16_t, std::set<Ptr<NrUeNetDevice>>> m_csiRsOffsetToUes; //!< Offset to UE map
 
     Time m_lastBfChange; //!< Saves the timestamp when the beamforming vector changes.
+
+    bool m_obtainAntenaPorts{false};
+    uint16_t m_numAntennaPorts;
 };
 
 } // namespace ns3

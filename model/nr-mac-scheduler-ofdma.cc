@@ -336,11 +336,14 @@ NrMacSchedulerOfdma::DeallocateResourcesDueToFronthaulConstraint(
         const auto numAssignedResourcesToUe = GetUe(schedInfoIt)->m_dlRBG.size();
         if (numAssignedResourcesToUe > 0) // UEs with an actual allocation
         {
+            // Add numAntennaPorst for FS_7_1 and FS_8 throughput calculation
+            uint16_t numAntennaPorts = GetAntennaPort();
             if (DoesFhAllocationFit(GetBwpId(),
                                     GetUe(schedInfoIt)->GetDlMcs(),
                                     numAssignedResourcesToUe,
                                     GetUe(schedInfoIt)->m_dlRank,
-                                    beamSym) == 0)
+                                    beamSym,
+                                    numAntennaPorts) == 0)
             {
                 // remove allocation if the UE does not fit in the available FH
                 // capacity

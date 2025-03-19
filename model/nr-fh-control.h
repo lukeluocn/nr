@@ -195,22 +195,25 @@ class NrFhControl : public Object
         uint32_t m_nRegs;
         uint8_t m_dlRank;
         uint32_t m_numSym;
+        uint16_t m_antennaPorts;
 
         FhThrParams(uint16_t bwpId,
                     uint32_t mcs,
                     uint32_t nRegs,
                     uint8_t dlRank,
-                    uint32_t numSym)
+                    uint32_t numSym,
+                    uint16_t antennaPorts)
             : m_bwpId(bwpId),
               m_mcs(mcs),
               m_nRegs(nRegs),
               m_dlRank(dlRank),
-              m_numSym(numSym)
+              m_numSym(numSym),
+              m_antennaPorts(antennaPorts)
         {
         }
     };
 
-    FhThrParams params{0, 0, 0, 0, 0};
+    FhThrParams params{0, 0, 0, 0, 0, 0};
 
   private:
     /**
@@ -250,11 +253,13 @@ class NrFhControl : public Object
      * @param bwpId the BWP ID
      * @param allocation the allocation structure of a slot
      * @param ueMap UE representation (in the scheduler)
+     * @param antennaPorts the number of antenna ports
      */
     void DoUpdateActiveUesMap(
         uint16_t bwpId,
         const std::deque<VarTtiAllocInfo>& allocation,
-        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap);
+        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+        uint16_t antennaPorts);
 
     /**
      * @brief Set a UE as active (with active HARQ) for a slot, saving
@@ -274,6 +279,7 @@ class NrFhControl : public Object
      * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
      * @param numSym the number of allocated OFDM symbols
+     * @param antennaPorts the number of antenna ports
      *
      * @return true if the current allocation can fit, false if not
      */
@@ -281,7 +287,8 @@ class NrFhControl : public Object
                                 uint32_t mcs,
                                 uint32_t nRegs,
                                 uint8_t dlRank,
-                                uint8_t numSym);
+                                uint8_t numSym,
+                                uint16_t antennaPorts);
 
     /**
      * @brief Returns the maximum MCS that can be assigned to a
@@ -318,12 +325,14 @@ class NrFhControl : public Object
      * @param nRbgs the number of RBGs
      * @param nSymb the number of symbols
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param antennaPorts the number of antenna ports
      */
     void DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                           uint32_t mcs,
                                           uint32_t nRbgs,
                                           uint32_t nSymb,
-                                          uint8_t dlRank);
+                                          uint8_t dlRank,
+                                          uint16_t antennaPorts);
 
     /**
      * @brief End slot notification from gnb-phy, to track the required fronthaul
@@ -336,11 +345,13 @@ class NrFhControl : public Object
     /**
      * @brief Returns the FH throughput associated to a specific allocation.
      *
+     * @param params is a struct that contains:
      * @param bwpId the BWP ID
      * @param mcs the allocated MCS
      * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
      * @param numSym the number of allocated symbols
+     * @param antennaPorts the number of antenna ports
      *
      * @return the calculated FH throughput
      */

@@ -63,10 +63,15 @@ class NrMacSchedulerHarqRr : public Object
      *        fits when FH Control is enabled
      * @param fn the function
      */
-    void InstallDoesFhAllocationFitFn(
-        const std::function<
-            bool(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank, uint8_t numSym)>&
-            fn);
+    void InstallDoesFhAllocationFitFn(const std::function<bool(uint16_t bwpId,
+                                                               uint32_t mcs,
+                                                               uint32_t nRegs,
+                                                               uint8_t dlRank,
+                                                               uint8_t numSym,
+                                                               uint16_t antennaPorts)>& fn);
+
+    void InstallGetAntennaPorts(const std::function<uint16_t()>& fn);
+
     /**
      * @brief Install a function to retrieve whether the allocation
      *        fits when FH Control is enabled
@@ -145,7 +150,10 @@ class NrMacSchedulerHarqRr : public Object
                                 uint32_t mcs,
                                 uint32_t nRegs,
                                 uint8_t dlRank,
-                                uint8_t numSym) const;
+                                uint8_t numSym,
+                                uint16_t antennaPorts) const;
+
+    uint16_t GetAntennaPort() const;
 
   private:
     /**
@@ -158,9 +166,14 @@ class NrMacSchedulerHarqRr : public Object
     std::function<uint16_t()> m_getCellId;         //!< Function to retrieve cell id
     std::function<uint16_t()> m_getBwInRbg;        //!< Function to retrieve bw in rbg
     std::function<uint8_t()> m_getFhControlMethod; //!< Function to retrieve the FH Control Method
-    std::function<
-        bool(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank, uint8_t numSym)>
+    std::function<bool(uint16_t bwpId,
+                       uint32_t mcs,
+                       uint32_t nRegs,
+                       uint8_t dlRank,
+                       uint8_t numSym,
+                       uint16_t antennaPorts)>
         m_getDoesAllocationFit; //!< Function to retrieve if allocation fits
+    std::function<uint16_t()> m_antennaPorts;
     std::function<std::vector<DciInfoElementTdma>(const std::vector<DciInfoElementTdma>& dcis,
                                                   uint8_t& startingSymbol,
                                                   uint8_t& numSymbols,

@@ -135,6 +135,11 @@ class NrMacGeneralSchedSapProvider : public NrMacSchedSapProvider
     bool IsHarqReTxEnable() const override
     {
         return m_scheduler->IsHarqReTxEnable();
+    }
+
+    void SetAntennaPort(uint16_t antennaPort) override
+    {
+        m_scheduler->DoSetAntennaPort(antennaPort);
     };
 
     bool IsMaxSrsReached() const override

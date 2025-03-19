@@ -602,11 +602,12 @@ NrGnbPhy::DoesFhAllocationFit(uint16_t bwpId,
                               uint32_t mcs,
                               uint32_t nRegs,
                               uint8_t dlRank,
-                              uint8_t numSym) const
+                              uint8_t numSym,
+                              uint16_t antennaPorts) const
 {
     NS_LOG_FUNCTION(this);
     NS_ASSERT(m_nrFhPhySapProvider);
-    return m_nrFhPhySapProvider->DoesAllocationFit(bwpId, mcs, nRegs, dlRank, numSym);
+    return m_nrFhPhySapProvider->DoesAllocationFit(bwpId, mcs, nRegs, dlRank, numSym, antennaPorts);
 }
 
 BeamId
@@ -1136,7 +1137,8 @@ NrGnbPhy::HandleFhDropping()
                                     dci->m_mcs,
                                     rbgAssigned * dci->m_numSym,
                                     dci->m_rank,
-                                    dci->m_numSym) == 0)
+                                    dci->m_numSym,
+                                    m_numAntennaPorts) == 0)
             {
                 NS_LOG_DEBUG("Dropping DCI " << *dci << " because it does not fit in FH BW");
                 indexesToDelete.push_back(index); // Add index to the list
@@ -1147,7 +1149,8 @@ NrGnbPhy::HandleFhDropping()
                                                                      dci->m_mcs,
                                                                      rbgAssigned,
                                                                      dci->m_numSym,
-                                                                     dci->m_rank);
+                                                                     dci->m_rank,
+                                                                     m_numAntennaPorts);
             }
         }
         else
@@ -1791,6 +1794,27 @@ NrGnbPhy::SendCtrlChannels(const Time& varTtiPeriod)
     // only signal, so the bandwidth occupied by all concurrent transmissions is also the full
     // bandwidth.
     SetSubChannels(fullBwRb, fullBwRb.size());
+
+    if (!m_obtainAntenaPorts)
+    {
+        m_obtainAntenaPorts = true;
+        // Antenna ports
+        auto gnbAnt = DynamicCast<NrGnbNetDevice>(m_netDevice)
+                          ->GetPhy(0)
+                          ->GetSpectrumPhy()
+                          ->GetAntenna()
+                          ->GetObject<PhasedArrayModel>();
+        if (gnbAnt == nullptr) // When channel model is Friis
+        {
+            m_numAntennaPorts = 1;
+        }
+        else
+        {
+            m_numAntennaPorts = gnbAnt->GetNumPorts();
+        }
+        NS_LOG_DEBUG("numAntennaPorts= " << m_numAntennaPorts);
+        m_phySapUser->SetAntennaPorts(m_numAntennaPorts);
+    }
 
     m_spectrumPhy->StartTxDlControlFrames(m_ctrlMsgs, varTtiPeriod);
     m_ctrlMsgs.clear();

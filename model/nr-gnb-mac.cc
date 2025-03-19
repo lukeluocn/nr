@@ -150,6 +150,8 @@ class NrMacGnbMemberPhySapUser : public NrGnbPhySapUser
 
     void BeamChangeReport(BeamId beamId, uint8_t rnti) override;
 
+    void SetAntennaPorts(const uint16_t antennaPorts) override;
+
     uint32_t GetNumRbPerRbg() const override;
 
     std::shared_ptr<DciInfoElementTdma> GetDlCtrlDci() const override;
@@ -218,6 +220,12 @@ void
 NrMacGnbMemberPhySapUser::BeamChangeReport(BeamId beamId, uint8_t rnti)
 {
     m_mac->BeamChangeReport(beamId, rnti);
+}
+
+void
+NrMacGnbMemberPhySapUser::SetAntennaPorts(const uint16_t antennaPorts)
+{
+    m_mac->SetAntennaPorts(antennaPorts);
 }
 
 uint32_t
@@ -617,6 +625,14 @@ NrGnbMac::SetCurrentSfn(const SfnSf& sfnSf)
 {
     NS_LOG_FUNCTION(this);
     m_currentSlot = sfnSf;
+}
+
+void
+NrGnbMac::SetAntennaPorts(const uint16_t antennaPorts)
+{
+    NS_LOG_FUNCTION(this);
+    m_antennaPorts = antennaPorts;
+    m_macSchedSapProvider->SetAntennaPort(m_antennaPorts);
 }
 
 void
