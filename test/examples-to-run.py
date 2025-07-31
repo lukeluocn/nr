@@ -310,6 +310,21 @@ cpp_examples = [
         "True",
         "True",
     ),
+    (
+        "leo-circular-orbit-tracing-example",
+        "True",
+        "True",
+    ),
+    (
+        "leo-demo-example",
+        "True",
+        "True",
+    ),
+    (
+        "leo-antenna-orientation",
+        "True",
+        "True",
+    ),
 ]
 
 # A list of Python examples to run in order to ensure that they remain

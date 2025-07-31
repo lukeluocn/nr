@@ -37,7 +37,7 @@ class LeoCircularOrbitAllocator : public PositionAllocator
     /// constructor
     LeoCircularOrbitAllocator();
     /// destructor
-    virtual ~LeoCircularOrbitAllocator();
+    ~LeoCircularOrbitAllocator() override;
 
     /**
      * @brief Gets the next position on the latitude longitude grid
@@ -47,8 +47,8 @@ class LeoCircularOrbitAllocator : public PositionAllocator
      *
      * @return the next latitude, longitude pair
      */
-    virtual Vector GetNext() const;
-    virtual int64_t AssignStreams(int64_t stream);
+    Vector GetNext() const override;
+    int64_t AssignStreams(int64_t stream) override;
 
   private:
     /// Number of orbits two distribute the satellites on

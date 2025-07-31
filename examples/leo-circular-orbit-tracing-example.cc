@@ -34,7 +34,7 @@ main(int argc, char* argv[])
     uint32_t precision = 1000; // milliseconds
     cmd.AddValue("orbitFile", "CSV file with orbit parameters", orbitFile);
     cmd.AddValue("traceFile", "CSV file to store mobility trace in", traceFile);
-    cmd.AddValue("precision", "Mobility model time precision", precision);
+    cmd.AddValue("precision", "Mobility model time precision in milliseconds", precision);
     cmd.AddValue("duration", "Duration of the simulation in seconds", duration);
     cmd.Parse(argc, argv);
 

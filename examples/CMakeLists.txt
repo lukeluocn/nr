@@ -25,6 +25,8 @@ set(base_examples
     cttc-nr-multi-flow-qos-sched
     gsoc-nr-channel-models
     leo-circular-orbit-tracing-example
+    leo-antenna-orientation
+    leo-demo-example
 )
 foreach(
   example

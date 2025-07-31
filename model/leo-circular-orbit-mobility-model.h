@@ -8,6 +8,7 @@
 #ifndef LEO_CIRCULAR_ORBIT_MOBILITY_MODEL_H
 #define LEO_CIRCULAR_ORBIT_MOBILITY_MODEL_H
 
+#include "ns3/geocentric-constant-position-mobility-model.h"
 #include "ns3/mobility-model.h"
 #include "ns3/nstime.h"
 #include "ns3/object.h"
@@ -35,7 +36,7 @@ namespace ns3
  * This uses simple circular orbits based on the inclination of the orbital
  * plane and the height of the satellite.
  */
-class LeoCircularOrbitMobilityModel : public MobilityModel
+class LeoCircularOrbitMobilityModel : public GeocentricConstantPositionMobilityModel
 {
   public:
     /**
@@ -46,7 +47,7 @@ class LeoCircularOrbitMobilityModel : public MobilityModel
     /// constructor
     LeoCircularOrbitMobilityModel();
     /// destructor
-    virtual ~LeoCircularOrbitMobilityModel();
+    ~LeoCircularOrbitMobilityModel() override;
 
     /**
      * @brief Gets the speed of the node
@@ -96,6 +97,12 @@ class LeoCircularOrbitMobilityModel : public MobilityModel
      */
     Vector UpdateNodePositionAndScheduleEvent();
 
+    /**
+     * @brief Returns the Geocentric Position of the Node in ECEF (cartesian)
+     * @return a vector representing the node position
+     */
+    Vector DoGetGeocentricPosition() const override;
+
   private:
     /// Orbit height in m
     double m_orbitHeight;
@@ -125,19 +132,19 @@ class LeoCircularOrbitMobilityModel : public MobilityModel
      * @brief Returns the node current position.
      * @return the current position.
      */
-    virtual Vector DoGetPosition() const;
+    Vector DoGetPosition() const override;
 
     /**
      * @brief Sets the node position via argument.
      * @param position the position to set.
      */
-    virtual void DoSetPosition(const Vector& position);
+    void DoSetPosition(const Vector& position) override;
 
     /**
      * @brief Returns the current velocity of the node.
      * @return the current velocity.
      */
-    virtual Vector DoGetVelocity() const;
+    Vector DoGetVelocity() const override;
 
     /**
      * @brief Get the normal vector of the orbital plane

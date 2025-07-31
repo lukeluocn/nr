@@ -50,7 +50,7 @@ LeoCircularOrbitMobilityModel::GetTypeId()
 }
 
 LeoCircularOrbitMobilityModel::LeoCircularOrbitMobilityModel()
-    : MobilityModel(),
+    : GeocentricConstantPositionMobilityModel(),
       m_longitude(0.0),
       m_offset(0.0),
       m_position()
@@ -157,6 +157,12 @@ LeoCircularOrbitMobilityModel::UpdateNodePositionAndScheduleEvent()
                             this);
     }
 
+    return m_position;
+}
+
+Vector
+LeoCircularOrbitMobilityModel::DoGetGeocentricPosition() const
+{
     return m_position;
 }
 
