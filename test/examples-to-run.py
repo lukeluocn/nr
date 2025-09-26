@@ -311,17 +311,7 @@ cpp_examples = [
         "True",
     ),
     (
-        "leo-circular-orbit-tracing-example",
-        "True",
-        "True",
-    ),
-    (
         "leo-demo-example",
-        "True",
-        "True",
-    ),
-    (
-        "leo-antenna-orientation",
         "True",
         "True",
     ),

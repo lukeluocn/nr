@@ -56,7 +56,6 @@ set(source_files
     helper/grid-scenario-helper.cc
     helper/hexagonal-grid-scenario-helper.cc
     helper/ideal-beamforming-helper.cc
-    helper/leo-orbit-node-helper.cc
     helper/node-distribution-scenario-interface.cc
     helper/nr-bearer-stats-calculator.cc
     helper/nr-bearer-stats-connector.cc
@@ -86,9 +85,6 @@ set(source_files
     model/bwp-manager-ue.cc
     model/ideal-beamforming-algorithm.cc
     model/lena-error-model.cc
-    model/leo-circular-orbit-mobility-model.cc
-    model/leo-circular-orbit-position-allocator.cc
-    model/leo-orbit.cc
     model/nr-a2-a4-rsrq-handover-algorithm.cc
     model/nr-a3-rsrp-handover-algorithm.cc
     model/nr-amc.cc
@@ -247,7 +243,6 @@ set(header_files
     helper/grid-scenario-helper.h
     helper/hexagonal-grid-scenario-helper.h
     helper/ideal-beamforming-helper.h
-    helper/leo-orbit-node-helper.h
     helper/node-distribution-scenario-interface.h
     helper/nr-bearer-stats-calculator.h
     helper/nr-bearer-stats-connector.h
@@ -277,9 +272,6 @@ set(header_files
     model/bwp-manager-ue.h
     model/ideal-beamforming-algorithm.h
     model/lena-error-model.h
-    model/leo-circular-orbit-mobility-model.h
-    model/leo-circular-orbit-position-allocator.h
-    model/leo-orbit.h
     model/nr-a2-a4-rsrq-handover-algorithm.h
     model/nr-a3-rsrp-handover-algorithm.h
     model/nr-amc.h
