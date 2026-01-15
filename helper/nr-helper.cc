@@ -148,9 +148,9 @@ NrHelper::GetTypeId()
                           MakeDoubleChecker<double>(0, 0.5))
             .AddAttribute("NumRbPerRbg",
                           "Number of resource blocks per resource block group.",
-                          UintegerValue(1),
+                          UintegerValue(0),
                           MakeUintegerAccessor(&NrHelper::m_numRbPerRbg),
-                          MakeUintegerChecker<uint32_t>(1, 16));
+                          MakeUintegerChecker<uint32_t>(0, 16));
     return tid;
 }
 

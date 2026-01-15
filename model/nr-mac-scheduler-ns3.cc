@@ -661,6 +661,12 @@ NrMacSchedulerNs3::GetNumRbPerRbg() const
     return m_macSchedSapUser->GetNumRbPerRbg();
 }
 
+uint64_t
+NrMacSchedulerNs3::GetNumRbsInLastRbg() const
+{
+    return m_macSchedSapUser->GetNumRbsInLastRbg();
+}
+
 /**
  * @brief Create a logical channel starting from a configuration
  * @param config configuration of the logical channel
@@ -2676,6 +2682,10 @@ NrMacSchedulerNs3::DoScheduleUlMsg3(PointInFTPlane* sPoint,
     auto rbgBitmask = GetUlBitmask();
     uint16_t usableRbgs = std::count(rbgBitmask.begin(), rbgBitmask.end(), true);
 
+    uint32_t nRbsPerRbg = GetNumRbPerRbg();
+    uint32_t nRbsLastRbg = m_macSchedSapUser->GetNumRbsInLastRbg();
+    uint32_t nUsablePrbs = usableRbgs*nRbsPerRbg - (nRbsPerRbg != nRbsLastRbg)*(nRbsPerRbg-nRbsLastRbg);
+
     for (const auto& rachReq : m_rachList)
     {
         uint8_t allocSymbols = 0;
@@ -2685,7 +2695,7 @@ NrMacSchedulerNs3::DoScheduleUlMsg3(PointInFTPlane* sPoint,
         while ((tbSizeBits < rachReq.m_estimatedSize) && (symAvail - allocSymbols > 0))
         {
             allocSymbols++;
-            const auto nprbs = usableRbgs * GetNumRbPerRbg() * allocSymbols;
+            const auto nprbs = nUsablePrbs * allocSymbols;
             tbSizeBits = GetUlAmc()->CalculateTbSize(m_rachUlGrantMcs, 1, nprbs) * 8;
         }
 

@@ -253,6 +253,7 @@ class NrMacMemberMacSchedSapUser : public NrMacSchedSapUser
     void SchedConfigInd(const struct SchedConfigIndParameters& params) override;
     Ptr<const SpectrumModel> GetSpectrumModel() const override;
     uint32_t GetNumRbPerRbg() const override;
+    uint32_t GetNumRbsInLastRbg() const override;
     uint8_t GetNumHarqProcess() const override;
     uint16_t GetBwpId() const override;
     uint16_t GetCellId() const override;
@@ -288,6 +289,12 @@ uint32_t
 NrMacMemberMacSchedSapUser::GetNumRbPerRbg() const
 {
     return m_mac->GetNumRbPerRbg();
+}
+
+uint32_t
+NrMacMemberMacSchedSapUser::GetNumRbsInLastRbg() const
+{
+    return m_mac->GetNumRbsInLastRbg();
 }
 
 uint8_t
@@ -528,6 +535,12 @@ uint32_t
 NrGnbMac::GetNumRbPerRbg() const
 {
     return m_numRbPerRbg;
+}
+
+uint32_t
+NrGnbMac::GetNumRbsInLastRbg() const
+{
+    return m_numRbsInLastRbg;
 }
 
 void
@@ -1364,12 +1377,14 @@ NrGnbMac::DoConfigureMac(uint16_t ulBandwidth, uint16_t dlBandwidth)
         SetNumRbPerRbg(nr::NumRbsPerRbg(bw_in_rb));
         numRbsPerRbg = GetNumRbPerRbg();
     }
-    // todo: Account for last RBG with less than numRbsPerRbg.
-    // uint16_t bw_in_rbg = (bw_in_rb + numRbsPerRbg - 1) / numRbsPerRbg;
-    // We cannot do that now because we do not handle bandwidths that are not aligned with the RBG
-    // size elsewhere in the code. So we end up discarding the last RBs here.
-    uint16_t bw_in_rbg = bw_in_rb / numRbsPerRbg;
+    NS_ASSERT_MSG(GetNumRbPerRbg() > 0, "Number of RBs per RBG should be set at this point");
+
+    // Account for last RBG with less than numRbsPerRbg
+    uint16_t bw_in_rbg = (bw_in_rb + numRbsPerRbg - 1) / numRbsPerRbg;
     m_bandwidthInRbg = bw_in_rbg;
+    // Store size of last smaller RBG so we can fixup computations at scheduler later
+    m_numRbsInLastRbg = bw_in_rb % numRbsPerRbg;
+    m_numRbsInLastRbg = (m_numRbsInLastRbg == 0) ? numRbsPerRbg : m_numRbsInLastRbg;
 
     NS_LOG_DEBUG("Mac configured. Attributes:"
                  << std::endl
