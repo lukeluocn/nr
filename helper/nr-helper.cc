@@ -1131,18 +1131,24 @@ NrHelper::AttachToGnb(const Ptr<NetDevice>& ueDevice, const Ptr<NetDevice>& gnbD
     {
         gnbNetDev->GetPhy(i)->RegisterUe(ueNetDev->GetImsi(), ueNetDev);
         ueNetDev->GetPhy(i)->RegisterToGnb(gnbNetDev->GetCellId());
-        ueNetDev->GetPhy(i)->SetDlAmc(
-            DynamicCast<NrMacSchedulerNs3>(gnbNetDev->GetScheduler(i))->GetDlAmc());
-        ueNetDev->GetPhy(i)->SetDlCtrlSyms(gnbNetDev->GetMac(i)->GetDlCtrlSyms());
-        ueNetDev->GetPhy(i)->SetUlCtrlSyms(gnbNetDev->GetMac(i)->GetUlCtrlSyms());
-        ueNetDev->GetPhy(i)->SetNumRbPerRbg(gnbNetDev->GetMac(i)->GetNumRbPerRbg());
-        ueNetDev->GetPhy(i)->SetRbOverhead(gnbNetDev->GetPhy(i)->GetRbOverhead());
-        ueNetDev->GetPhy(i)->SetSymbolsPerSlot(gnbNetDev->GetPhy(i)->GetSymbolsPerSlot());
-        ueNetDev->GetPhy(i)->SetNumerology(gnbNetDev->GetPhy(i)->GetNumerology());
-        ueNetDev->GetPhy(i)->SetPattern(gnbNetDev->GetPhy(i)->GetPattern());
+        const auto& gnbSched = gnbNetDev->GetScheduler(i);
+        const auto& gnbPhy = gnbNetDev->GetPhy(i);
+
+        // Search BWP (j) with equivalent frequency on UE that of the configured gNB (i)
+        auto gnbArfcn = gnbNetDev->GetBwpArfcn(i);
+        auto ueBwpId = ueNetDev->GetArfcnBwpId(gnbArfcn);
+
+        ueNetDev->GetRrc()->ReconfigureFromSib1(ueBwpId,
+                                                gnbNetDev->GetCellId(),
+                                                gnbSched->GetDlCtrlSyms(),
+                                                gnbSched->GetUlCtrlSyms(),
+                                                gnbPhy->GetSymbolsPerSlot(),
+                                                gnbPhy->GetNumerology(),
+                                                gnbPhy->GetPattern(),
+                                                gnbPhy->GetNumRbPerRbg());
+
         Ptr<NrEpcUeNas> ueNas = ueNetDev->GetNas();
         ueNas->Connect(gnbNetDev->GetCellId(), gnbNetDev->GetBwpArfcn(i));
-
         if (IsMimoFeedbackEnabled())
         {
             // Initialize parameters for MIMO precoding matrix search (PMI feedback)
@@ -2053,6 +2059,60 @@ NrHelper::IsMimoFeedbackEnabled() const
         return true;
     }
     NS_ABORT_MSG("Unsupported NrHelper::CsiFeedbackFlags combination");
+}
+
+Ptr<NrGnbNetDevice>
+NrHelper::GetGnbNetDevFromCellId(uint16_t cellId)
+{
+    // Search nodes for gNB PHY/MAC with corresponding cellId
+    Ptr<NrGnbNetDevice> gnbNet;
+
+    for (std::size_t nodeI = 0; nodeI < NodeList::GetNNodes(); nodeI++)
+    {
+        auto node = NodeList::GetNode(nodeI);
+        for (std::size_t deviceI = 0; deviceI < node->GetNDevices(); deviceI++)
+        {
+            auto device = node->GetDevice(deviceI);
+            gnbNet = DynamicCast<NrGnbNetDevice>(device);
+            if (gnbNet && gnbNet->GetCellId() == cellId)
+            {
+                return gnbNet;
+            }
+        }
+    }
+    NS_ABORT_MSG_IF(!gnbNet, "No gNB with cellId " << cellId);
+    return nullptr;
+}
+
+Ptr<NrUeNetDevice>
+NrHelper::GetUeNetDevFromImsi(uint64_t imsi)
+{
+    // Search nodes for UE PHY/MAC with corresponding cellId
+    Ptr<NrUeNetDevice> ueNet;
+
+    for (std::size_t nodeI = 0; nodeI < NodeList::GetNNodes(); nodeI++)
+    {
+        auto node = NodeList::GetNode(nodeI);
+        for (std::size_t deviceI = 0; deviceI < node->GetNDevices(); deviceI++)
+        {
+            auto device = node->GetDevice(deviceI);
+            ueNet = DynamicCast<NrUeNetDevice>(device);
+            if (ueNet && ueNet->GetImsi() == imsi)
+            {
+                return ueNet;
+            }
+        }
+    }
+    NS_ABORT_MSG_IF(!ueNet, "No UE with IMSI " << imsi);
+    return nullptr;
+}
+
+void
+NrHelper::SetUeTargetCell(uint16_t cellId, uint64_t imsi)
+{
+    auto gnbNet = GetGnbNetDevFromCellId(cellId);
+    auto ueNet = GetUeNetDevFromImsi(imsi);
+    ueNet->SetTargetGnb(gnbNet); // not standard
 }
 
 } // namespace ns3

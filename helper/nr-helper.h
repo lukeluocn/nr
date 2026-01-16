@@ -8,6 +8,7 @@
 #include "cc-bwp-helper.h"
 #include "ideal-beamforming-helper.h"
 #include "nr-bearer-stats-connector.h"
+#include "nr-epc-helper.h"
 #include "nr-mac-scheduling-stats.h"
 
 #include "ns3/net-device-container.h"
@@ -16,6 +17,7 @@
 #include "ns3/nr-control-messages.h"
 #include "ns3/nr-qos-flow.h"
 #include "ns3/nr-spectrum-phy.h"
+#include "ns3/nr-ue-cphy-sap.h"
 #include "ns3/object-factory.h"
 
 namespace ns3
@@ -972,6 +974,47 @@ class NrHelper : public Object
                          Ptr<NetDevice> sourceGnbDev,
                          uint16_t targetCellId);
 
+    /**
+     * Configures the NrUeNetDevice::m_targetGnb field with a pointer to the attached gNB,
+     * which can be used for logging, RRC, beamforming management, etc.
+     *
+     * @param cellId The cell ID identifying the specific gNB.
+     * @param imsi The IMSI/Node ID of the UE to set the target gNB.
+     */
+    static void SetUeTargetCell(uint16_t cellId, uint64_t imsi);
+    /**
+     * Retrieve the gNB NetDevice associated with the given cellId.
+     *
+     * This function searches through all nodes and their devices to locate
+     * a gNB Net Device with a corresponding cell identity. If a match is
+     * found, the gNB Net Device is returned. If no matching device is found,
+     * a null pointer is returned.
+     *
+     * @param cellId The cell ID to search for.
+     * @return A smart pointer to the matching NrGnbNetDevice.
+     */
+    static Ptr<NrGnbNetDevice> GetGnbNetDevFromCellId(uint16_t cellId);
+
+    /**
+     * @ingroup helper
+     * @brief Retrieves the network device corresponding to the given IMSI from the UE list.
+     *
+     * This method allows users to find the User Equipment (UE) network device
+     * associated with a specific International Mobile Subscriber Identity (IMSI).
+     * IMSI is a unique identifier tied to each subscriber in the network.
+     *
+     * The function searches through the stored UE network devices and matching IMSI
+     * values to return the corresponding network device.
+     *
+     * It is expected that the input IMSI already exists in the list of UE devices;
+     * otherwise, the result will not be valid. Ensure that UEs have been properly
+     * initialized and configured before calling this method.
+     *
+     * @param imsi The International Mobile Subscriber Identity of the UE.
+     * @return A pointer to the network device corresponding to the provided IMSI.
+     */
+    static Ptr<NrUeNetDevice> GetUeNetDevFromImsi(uint64_t imsi);
+
   private:
     bool IsMimoFeedbackEnabled() const; ///< Let UE compute MIMO feedback with PMI and RI
     ObjectFactory m_pmSearchFactory;    ///< Factory for precoding matrix search algorithm
@@ -1095,6 +1138,8 @@ class NrHelper : public Object
         m_initialParams; //!<< Initial attachment parameters to pass from example to setup
 
     double m_rbOverhead;   //!< Overhead used by gNBs and UEs when calculating the usable RB number
+    uint8_t m_numRbPerRbg; //!< The standard determines this via bandwidth and numerology. We are
+                           //!< not prepared to handle that just yet
 };
 
 } // namespace ns3
