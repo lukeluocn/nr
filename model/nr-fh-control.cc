@@ -727,11 +727,10 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
     Time slotLength =
         MicroSeconds(static_cast<uint16_t>(1000 / std::pow(2, numerology))); // slot length
 
-    auto overheadMac = 0;
+    auto overheadMac {0};
+    auto bwUeDl {0};
     const std::vector<uint8_t>* mcsMTable =
         (m_mcsTable == 1) ? nrEesmT1.m_mcsMTable : nrEesmT2.m_mcsMTable;
-
-    uint32_t bwUeDl = 0;
     bwUeDl = 12 * ceil(params.m_nRegs / params.m_numSym) * (std::pow(2, numerology)) * 15 * 1e3;
 
     // Calculate the transmitted FH throughput based on the selected functional split
@@ -740,9 +739,9 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
     case FS_6: {
         // Split 6 centralizes the MAC layer. The fronthaul transmits data from the MAC
         // layer to the PHY layer, including both packets and control information.
-        thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
-              (params.m_dlRank / (double)(m_RankDlRef)) *
-              (mcsMTable->at(params.m_mcs) / (double)m_MDlRef);
+        thr = (m_prDl + m_crDl) * (bwUeDl / (m_bwDlRef)) *
+              (params.m_dlRank / (m_RankDlRef)) *
+              (mcsMTable->at(params.m_mcs) / m_MDlRef);
         break;
     }
     case FS_7_3: {
@@ -753,9 +752,9 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
         const std::vector<double>* mcsEcrTable =
             (m_mcsTable == 1) ? nrEesmT1.m_mcsEcrTable : nrEesmT2.m_mcsEcrTable;
         const double R = mcsEcrTable->at(params.m_mcs);
-        thr = static_cast<double>(m_prDl + m_crDl) * (bwUeDl / (double)(m_bwDlRef)) *
-                  (params.m_dlRank / (double)(m_RankDlRef)) *
-                  (mcsMTable->at(params.m_mcs) / (double)(m_MDlRef)) * (1 / R) +
+        thr = (m_prDl + m_crDl) * (bwUeDl / m_bwDlRef) *
+              (params.m_dlRank / m_RankDlRef) *
+              (mcsMTable->at(params.m_mcs) / m_MDlRef) * (1 / R) +
               overheadMac;
         break;
     }
