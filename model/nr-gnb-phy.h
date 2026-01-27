@@ -466,6 +466,8 @@ class NrGnbPhy : public NrPhy
      * @param mcs the allocated MCS
      * @param nRegs the number of allocated REGs (1 REG = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param numSym number of allocated symbols
+     * @param antennaPorst number of antenna ports
      *
      * @return true if the current allocation can fit, false if not
      */
@@ -928,8 +930,10 @@ class NrGnbPhy : public NrPhy
 
     Time m_lastBfChange; //!< Saves the timestamp when the beamforming vector changes.
 
-    bool m_obtainAntenaPorts{false};
-    uint16_t m_numAntennaPorts;
+    bool m_obtainAntenaPorts{false}; //!< Indicates whether antenna port information is retrieved
+                                     //!< for the first time, which is necessary to compute the FH
+                                     //!< throughput when split 7.1 is configured.
+    uint16_t m_numAntennaPorts;      //!< Number of antenna ports
 };
 
 } // namespace ns3

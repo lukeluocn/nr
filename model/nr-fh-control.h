@@ -188,14 +188,26 @@ class NrFhControl : public Object
      */
     void SetFunctionalSplit(FunctionalSplit fs);
 
+    /**
+     *
+     * @brief Parameters to calculate FH throughput
+     *
+     * System parameters to compute the throughput carried by the
+     * transport network depending on the functional split.
+     */
     struct FhThrParams
     {
-        uint16_t m_bwpId;
-        uint32_t m_mcs;
-        uint32_t m_nRegs;
-        uint8_t m_dlRank;
-        uint32_t m_numSym;
-        uint16_t m_antennaPorts;
+        /**
+         *
+         * @brief FhThrParams struct
+         *
+         * @param bwpId BWP identifier
+         * @param mcs allocated MCS
+         * @param nRegs number of allocated REGs (1 REGs = 1 RB (12 sub-carrier) x 1 symbol)
+         * @param dlRank DL rank (number of MIMO layers)
+         * @param numSym number of allocated symbols
+         * @param antennaPorts number of antenna ports
+         */
 
         FhThrParams(uint16_t bwpId,
                     uint32_t mcs,
@@ -211,6 +223,13 @@ class NrFhControl : public Object
               m_antennaPorts(antennaPorts)
         {
         }
+
+        uint16_t m_bwpId;
+        uint32_t m_mcs;
+        uint32_t m_nRegs;
+        uint8_t m_dlRank;
+        uint32_t m_numSym;
+        uint16_t m_antennaPorts;
     };
 
     FhThrParams params{0, 0, 0, 0, 0, 0};
@@ -345,13 +364,8 @@ class NrFhControl : public Object
     /**
      * @brief Returns the FH throughput associated to a specific allocation.
      *
-     * @param params is a struct that contains:
-     * @param bwpId the BWP ID
-     * @param mcs the allocated MCS
-     * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
-     * @param dlRank the DL rank (number of MIMO layers)
-     * @param numSym the number of allocated symbols
-     * @param antennaPorts the number of antenna ports
+     * @param params is a struct that contains 5G system parameters
+     * to calculate FH throughput
      *
      * @return the calculated FH throughput
      */
@@ -454,11 +468,11 @@ class NrFhControl : public Object
 
     // Parameters to calculate different Functional Splits (FS) capacities
     // Reference parameters
-    const double m_prDl{150e6};    //!< DL Peak Rate (PR)
-    const double m_crDl{5e6};      //!< DL Control Rate (CR)
-    const double m_bwDlRef{20e6};  //!< 4G BW
-    const double m_RankDlRef{2};   //!< 4G MIMO layers or MIMO streams
-    const double m_MDlRef{6};      //!< 4G Modulation
+    const double m_prDl{150e6};   //!< DL Peak Rate (PR)
+    const double m_crDl{5e6};     //!< DL Control Rate (CR)
+    const double m_bwDlRef{20e6}; //!< 4G BW
+    const double m_RankDlRef{2};  //!< 4G MIMO layers or MIMO streams
+    const double m_MDlRef{6};     //!< 4G Modulation
 };
 
 } // end namespace ns3

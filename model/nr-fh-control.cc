@@ -9,9 +9,8 @@
 #include "ns3/boolean.h"
 #include "ns3/enum.h"
 #include "ns3/object.h"
-#include "ns3/uinteger.h"
-
 #include "ns3/phased-array-model.h"
+#include "ns3/uinteger.h"
 #include "ns3/uniform-planar-array.h"
 
 namespace ns3
@@ -643,7 +642,7 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
     if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
     {
         NS_LOG_DEBUG("Create pair for" << " m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
-                     << "): " << GetFhThr(fhThrparams));
+                                       << "): " << GetFhThr(fhThrparams));
     }
     m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(fhThrparams);
     NS_LOG_DEBUG("Update m_reqFhDlThrTracedValuePerBwp.at("
@@ -727,8 +726,8 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
     Time slotLength =
         MicroSeconds(static_cast<uint16_t>(1000 / std::pow(2, numerology))); // slot length
 
-    auto overheadMac {0};
-    auto bwUeDl {0};
+    auto overheadMac{0};
+    auto bwUeDl{0};
     const std::vector<uint8_t>* mcsMTable =
         (m_mcsTable == 1) ? nrEesmT1.m_mcsMTable : nrEesmT2.m_mcsMTable;
     bwUeDl = 12 * ceil(params.m_nRegs / params.m_numSym) * (std::pow(2, numerology)) * 15 * 1e3;
@@ -739,8 +738,7 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
     case FS_6: {
         // Split 6 centralizes the MAC layer. The fronthaul transmits data from the MAC
         // layer to the PHY layer, including both packets and control information.
-        thr = (m_prDl + m_crDl) * (bwUeDl / (m_bwDlRef)) *
-              (params.m_dlRank / (m_RankDlRef)) *
+        thr = (m_prDl + m_crDl) * (bwUeDl / (m_bwDlRef)) * (params.m_dlRank / (m_RankDlRef)) *
               (mcsMTable->at(params.m_mcs) / m_MDlRef);
         break;
     }
@@ -752,9 +750,8 @@ NrFhControl::GetFhThr(const FhThrParams& params) const
         const std::vector<double>* mcsEcrTable =
             (m_mcsTable == 1) ? nrEesmT1.m_mcsEcrTable : nrEesmT2.m_mcsEcrTable;
         const double R = mcsEcrTable->at(params.m_mcs);
-        thr = (m_prDl + m_crDl) * (bwUeDl / m_bwDlRef) *
-              (params.m_dlRank / m_RankDlRef) *
-              (mcsMTable->at(params.m_mcs) / m_MDlRef) * (1 / R) +
+        thr = (m_prDl + m_crDl) * (bwUeDl / m_bwDlRef) * (params.m_dlRank / m_RankDlRef) *
+                  (mcsMTable->at(params.m_mcs) / m_MDlRef) * (1 / R) +
               overheadMac;
         break;
     }

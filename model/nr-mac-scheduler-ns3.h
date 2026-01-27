@@ -914,6 +914,10 @@ class NrMacSchedulerNs3 : public NrMacScheduler
                              uint8_t numSym,
                              uint16_t antennaPorts) const;
 
+    /**
+     * @brief Get the antenna ports number.
+     * @return antenna ports number
+     */
     uint16_t GetAntennaPort() const;
 
     // FFR SAPs
@@ -1007,7 +1011,7 @@ class NrMacSchedulerNs3 : public NrMacScheduler
     TracedCallback<uint16_t, uint16_t, const std::shared_ptr<NrMacSchedulerUeInfo>&>
         m_csiFeedbackReceived; //!< Traced callback to access CSI feedback
 
-    uint16_t m_antennaPorts;
+    uint16_t m_antennaPorts; //!< Number of antenna ports
 };
 
 } // namespace ns3

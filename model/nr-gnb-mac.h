@@ -449,7 +449,7 @@ class NrGnbMac : public Object
     void SetRaResponseWindowSize(uint8_t raResponseWindowSize);
     void SetConnEstFailCount(uint8_t connEstFailCount);
 
-    uint16_t m_antennaPorts;
+    uint16_t m_antennaPorts; //!< Number of antenna ports
 };
 
 } // namespace ns3
