@@ -626,8 +626,12 @@ NrGnbMac::DoSlotDlIndication(const SfnSf& sfnSf, LteNrTddSlotType type)
         dlCqiInfoReq.m_sfnsf = sfnSf;
 
         // todo: find better way to clear pending CQI removed after user is removed from cell
+        NS_LOG_INFO("Removing stale CQI feedback from RNTIs that were disconnected.");
         std::erase_if(m_dlCqiReceived, [this](auto& dlCqiInfo) {
-            return m_rlcAttached.find(dlCqiInfo.m_rnti) == m_rlcAttached.end();
+            const auto disconnected = m_rlcAttached.find(dlCqiInfo.m_rnti) == m_rlcAttached.end();
+            NS_LOG_INFO("Removed stale CQI feedback of RNTI "
+                        << dlCqiInfo.m_rnti << "? " << (disconnected ? "Yes" : "No") << ".");
+            return disconnected;
         });
 
         dlCqiInfoReq.m_cqiList.insert(dlCqiInfoReq.m_cqiList.begin(),
