@@ -73,6 +73,8 @@ NS_LOG_COMPONENT_DEFINE("CttcNrDemo");
 int
 main(int argc, char* argv[])
 {
+    py::scoped_interpreter guard{}; // Python stays alive for whole program
+
     /*
      * Variables that represent the parameters we will accept as input by the
      * command line. Each of them is initialized with a default value, and
@@ -82,7 +84,7 @@ main(int argc, char* argv[])
     uint16_t gNbNum = 1;
     uint16_t ueNumPergNb = 2;
     bool logging = false;
-    bool doubleOperationalBand = true;
+    bool doubleOperationalBand = false;
 
     // Traffic parameters (that we will use inside this script):
     uint32_t udpPacketSizeULL = 100;
@@ -112,12 +114,53 @@ main(int argc, char* argv[])
     std::string simTag = "default";
     std::string outputDir = "./";
 
+    std::string Scenario = "simple_street_canyon_with_cars"; // propagation scenario
+
+    bool IsImageRenderedEnabled = false;               // enable rendering of scene images to file
+    Vector CameraPosition(Vector(70.0, -20.0, 190.0)); // Camera position
+    Vector CameraLookAt(Vector(0.0, 0.0, 4.0));        // Camera look-at point
+    std::string filename = "sionna-rt-scene-";        // output file name for scene images
+    std::string filedirectory = "sionna-rt-images";   // output file directory for scene images
+
+    // Sionna RT path solver configuration defaults
+    SionnaRtChannelModel::RtPathSolverConfig RtPathSolverConfig;
+    RtPathSolverConfig.maxDepth = 2;              // Maximum reflection/refraction depth
+    RtPathSolverConfig.los = false;                // Include line-of-sight path
+    RtPathSolverConfig.specularReflection = true; // Enable specular reflections
+    RtPathSolverConfig.diffuseReflection = true;  // Enable diffuse reflections
+    RtPathSolverConfig.diffraction = true;       // Disable diffraction
+    RtPathSolverConfig.edge_diffraction = true;  // Disable edge diffraction
+    RtPathSolverConfig.refraction = true;         // Enable refractions
+    RtPathSolverConfig.syntheticArray = false;     // Use synthetic array processing
+    RtPathSolverConfig.seed = 49;                 // Random seed   
     /*
      * From here, we instruct the ns3::CommandLine class of all the input parameters
      * that we may accept as input, as well as their description, and the storage
      * variable.
      */
     CommandLine cmd(__FILE__);
+    cmd.AddValue("Scenario", "Propagation scenario", Scenario);
+    cmd.AddValue("outputFileName", "Output file name for scene images", filename);
+    cmd.AddValue("outputFileDirectory", "Output file directory for scene images", filedirectory);
+    cmd.AddValue("cameraPosition", "Camera position for scene rendering", CameraPosition);
+    cmd.AddValue("cameraLookAt", "Camera look-at point for scene rendering", CameraLookAt);
+
+    cmd.AddValue("maxDepth", "Maximum reflection/refraction depth", RtPathSolverConfig.maxDepth);
+    cmd.AddValue("los", "Include line-of-sight path", RtPathSolverConfig.los);
+    cmd.AddValue("specularReflection",
+                 "Enable specular reflections",
+                 RtPathSolverConfig.specularReflection);
+    cmd.AddValue("diffuseReflection",
+                 "Enable diffuse reflections",
+                 RtPathSolverConfig.diffuseReflection);
+    cmd.AddValue("refraction", "Enable refractions", RtPathSolverConfig.refraction);
+    cmd.AddValue("syntheticArray",
+                 "Use synthetic array processing",
+                 RtPathSolverConfig.syntheticArray);
+    cmd.AddValue("diffraction", "Enable diffraction", RtPathSolverConfig.diffraction);
+    cmd.AddValue("edge_diffraction",
+                 "Enable edge diffraction",
+                 RtPathSolverConfig.edge_diffraction);
 
     cmd.AddValue("gNbNum", "The number of gNbs in multiple-ue topology", gNbNum);
     cmd.AddValue("ueNumPergNb", "The number of UE per gNb in multiple-ue topology", ueNumPergNb);
@@ -298,32 +341,36 @@ main(int argc, char* argv[])
      */
     double x = pow(10, totalTxPower / 10);
     double totalBandwidth = bandwidthBand1;
+
+    /* Assign default values for sionna RT channel model*/
+    Config::SetDefault("ns3::SionnaRtChannelModel::UpdatePeriod", TimeValue(MilliSeconds(5))); // update the channel at each iteration
+    Config::SetDefault("ns3::SionnaRtChannelModel::Scenario",StringValue(Scenario)); 
+    Config::SetDefault("ns3::SionnaRtChannelModel::IsImageRenderedEnabled", BooleanValue(IsImageRenderedEnabled));
+    Config::SetDefault("ns3::SionnaRtChannelModel::CameraPosition", VectorValue(CameraPosition));
+    Config::SetDefault("ns3::SionnaRtChannelModel::CameraLookAt", VectorValue(CameraLookAt));
+    Config::SetDefault("ns3::SionnaRtChannelModel::OutputFilename", StringValue(filename));
+    Config::SetDefault("ns3::SionnaRtChannelModel::OutputFileDirectory", StringValue(filedirectory));
     /**
-     * The channel is configured by this helper using a combination of the scenario, the channel
-     * condition model, and the fading model.
+     * The channel is configured by this helper using a combination of the scenario, and the fading channel model.
      */
 
     Ptr<NrChannelHelper> channelHelper = CreateObject<NrChannelHelper>();
-    channelHelper->ConfigureFactories("UMi", "Default", "ThreeGpp");
-    /**
-     * Use channelHelper API to define the attributes for the channel model (condition, pathloss and
-     * spectrum)
-     */
-    channelHelper->SetChannelConditionModelAttribute("UpdatePeriod", TimeValue(MilliSeconds(0)));
-    channelHelper->SetPathlossAttribute("ShadowingEnabled", BooleanValue(false));
+    channelHelper->SetAttribute("ChannelModel", StringValue("SionnaRT"));
+    channelHelper->ConfigureSpectrumFactory(SionnaRtSpectrumPropagationLossModel::GetTypeId());
+
     /*
      * if not single band simulation, initialize and setup power in the second band.
      * Install channel and pathloss, plus other things inside single or both bands.
      */
     if (doubleOperationalBand)
     {
-        channelHelper->AssignChannelsToBands({band1, band2});
+        channelHelper->AssignChannelsToBands({band1, band2},NrChannelHelper::INIT_FADING, RtPathSolverConfig);
         totalBandwidth += bandwidthBand2;
         allBwps = CcBwpCreator::GetAllBwps({band1, band2});
     }
     else
     {
-        channelHelper->AssignChannelsToBands({band1});
+        channelHelper->AssignChannelsToBands({band1},NrChannelHelper::INIT_FADING, RtPathSolverConfig);
         allBwps = CcBwpCreator::GetAllBwps({band1});
     }
 
