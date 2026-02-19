@@ -13,7 +13,8 @@
 #include "ns3/object.h"
 #include "ns3/spectrum-channel.h"
 #include "ns3/wraparound-model.h"
-
+#include "ns3/sionna-rt-spectrum-propagation-loss-model.h"
+#include "ns3/sionna-rt-channel-model.h"
 namespace ns3
 {
 
@@ -138,6 +139,7 @@ class NrChannelHelper : public Object
      * want to create multiple spectrum channels and assign them to multiple BWPs of multiple bands.
      * @param bandInfos The operation bands
      * @param flags The flags to initialize the spectrum channel
+     * @param RtPathSolverConfig Optional configuration for the RT path solver model
      *
      * @note This function assigns spectrum channels to the provided bands by internally calling
      * CreateChannel(). It uses the central frequency of the BWPs to set the frequency
@@ -145,7 +147,8 @@ class NrChannelHelper : public Object
      */
     void AssignChannelsToBands(
         const std::vector<std::reference_wrapper<OperationBandInfo>>& bandInfos,
-        uint8_t flags = INIT_PROPAGATION | INIT_FADING);
+        uint8_t flags = INIT_PROPAGATION | INIT_FADING,
+        std::optional<SionnaRtChannelModel::RtPathSolverConfig> RtPathSolverConfig= std::nullopt);
 
     /**
      * Install wraparound model to channels and propagation models created by this helper
@@ -183,6 +186,7 @@ class NrChannelHelper : public Object
         ThreeGpp, //!< 3GPP
         TwoRay,   //!< TwoRay
         NYU,      //!< NYU
+        SionnaRT   //!< Sionna RT
     } m_channelModel{ChannelModel::ThreeGpp};
 
     /**
@@ -273,6 +277,8 @@ class NrChannelHelper : public Object
      * channel condition is Default
      */
     std::pair<TypeId, TypeId> GetPropagationTypeId() const;
+
+   
 
     /**
      * Install NrCsiRsFilter onto the specified spectrum channel
