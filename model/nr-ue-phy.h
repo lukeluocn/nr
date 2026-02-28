@@ -583,6 +583,21 @@ class NrUePhy : public NrPhy
     /// @brief Get the precoding matrix search engine
     Ptr<NrPmSearch> GetPmSearch() const;
 
+    /**
+     * @brief Enable or disable HARQ processing at the UE PHY.
+     *
+     * When disabled, HARQ feedback generation and related state
+     * updates are suppressed.
+     * @param enable True to enable HARQ processing, false to disable it.
+     */
+    void SetEnableHarq(bool enable);
+
+    /**
+     * @brief Get the current HARQ enable status.
+     * @return True if HARQ processing is enabled, false otherwise.
+     */
+    bool GetEnableHarq() const;
+
   protected:
     /**
      * @brief DoDispose method inherited from Object
@@ -1122,6 +1137,7 @@ class NrUePhy : public NrPhy
     SpectrumValue m_ctrlSinrForRlf; ///< the CTRL SINR used for RLF detection
     bool m_enableRlfDetection;      ///< Flag to enable/disable RLF detection
     uint8_t m_csiFeedbackType;      ///< CSI feedback type configured by NrHelper
+    bool m_enableHarq{true};
 };
 
 } // namespace ns3

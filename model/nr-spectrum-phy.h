@@ -581,6 +581,8 @@ class NrSpectrumPhy : public SpectrumPhy
      * @return true if this class is inside an enb/gnb
      */
     bool IsGnb() const;
+    void SetEnableHarq(bool enable);
+    bool GetEnableHarq() const;
 
   protected:
     /**
@@ -918,6 +920,7 @@ class NrSpectrumPhy : public SpectrumPhy
     bool m_isGnb = false;
     uint8_t m_numPanels{1};        //!< Number of panels in this spectrum
     uint8_t m_activePanelIndex{0}; //!< Active panel's index
+    bool m_enableHarq{true};
 };
 
 } // namespace ns3

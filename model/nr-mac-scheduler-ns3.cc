@@ -194,12 +194,21 @@ NrMacSchedulerNs3::GetTypeId()
                           MakeIntegerAccessor(&NrMacSchedulerNs3::SetMaxDlMcs,
                                               &NrMacSchedulerNs3::GetMaxDlMcs),
                           MakeIntegerChecker<int8_t>(-1, 30))
-            .AddAttribute("EnableHarqReTx",
-                          "If true, it would set the max HARQ ReTx to 3; otherwise it set it to 0",
+            .AddAttribute("MaxHarqTx",
+                          "Maximum number of HARQ retransmissions allowed. "
+                          "0 = no retransmissions, 3 = default NR behavior.",
+                          UintegerValue(3), // default value
+                          MakeUintegerAccessor(&NrMacSchedulerNs3::m_maxHarqTx),
+                          MakeUintegerChecker<uint8_t>(0, 10))
+            .AddAttribute("EnableHarq",
+                          "If false, disable HARQ lifecycle in the scheduler: "
+                          "skip HARQ timer aging, feedback processing, and HARQ scheduling. "
+                          "Only fresh data will be scheduled.",
                           BooleanValue(true),
-                          MakeBooleanAccessor(&NrMacSchedulerNs3::EnableHarqReTx,
-                                              &NrMacSchedulerNs3::IsHarqReTxEnable),
+                          MakeBooleanAccessor(&NrMacSchedulerNs3::EnableHarq,
+                                              &NrMacSchedulerNs3::IsHarqEnabled),
                           MakeBooleanChecker())
+
             .AddAttribute(
                 "SchedLcAlgorithmType",
                 "Type of the scheduling algorithm that assigns bytes to the different LCs.",
@@ -228,9 +237,13 @@ NrMacSchedulerNs3::GetTypeId()
                     NrMacSchedulerUeInfo::McsCsiSource::WIDEBAND_MCS,
                     "WIDEBAND_MCS"))
             .AddTraceSource("CsiFeedbackReceived",
-                            "Received CSI feedback post-processed by the scheduler CQI management",
+                            "Trace fired when CSI feedback is received",
                             MakeTraceSourceAccessor(&NrMacSchedulerNs3::m_csiFeedbackReceived),
-                            "ns3::NrMacSchedulerNs3::CsiFeedbackReceived::TracedCallback");
+                            "ns3::NrMacSchedulerNs3::CsiFeedbackTracedCallback")
+            .AddTraceSource("HarqStatistics",
+                            "Trace fired when processing HARQ feedback",
+                            MakeTraceSourceAccessor(&NrMacSchedulerNs3::m_harqStats),
+                            "ns3::NrMacSchedulerNs3::HarqStatsTracedCallback");
 
     return tid;
 }
@@ -460,15 +473,33 @@ NrMacSchedulerNs3::IsSrsInFSlots() const
 }
 
 void
-NrMacSchedulerNs3::EnableHarqReTx(bool enableFlag)
+NrMacSchedulerNs3::EnableHarq(bool enableFlag)
 {
-    m_enableHarqReTx = enableFlag;
+    if (m_enableHarq == enableFlag)
+    {
+        return;
+    }
+
+    m_enableHarq = enableFlag;
+
+    if (!enableFlag)
+    {
+        // Do NOT carry old HARQ work across a disable window
+        m_dlHarqToRetransmit.clear();
+        m_ulHarqToRetransmit.clear();
+
+        for (auto& itUe : m_ueMap)
+        {
+            itUe.second->m_dlHarq.Reset(); // or whatever method exists in your HarqVector type
+            itUe.second->m_ulHarq.Reset();
+        }
+    }
 }
 
 bool
-NrMacSchedulerNs3::IsHarqReTxEnable() const
+NrMacSchedulerNs3::IsHarqEnabled() const
 {
-    return m_enableHarqReTx;
+    return m_enableHarq;
 }
 
 void
@@ -1088,48 +1119,78 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
     const std::string& direction) const
 {
     NS_LOG_FUNCTION(this);
+
     uint32_t nackReceived = 0;
 
-    // Check the HARQ feedback, erase ACKed, updated NACKed
-    for (auto harqFeedbackIt = harqInfo->begin(); harqFeedbackIt != harqInfo->end();
-         /* nothing as increment */)
+    // Total allowed transmissions INCLUDING first transmission
+    const uint8_t maxTotalTx = m_maxHarqTx;
+
+    for (auto it = harqInfo->begin(); it != harqInfo->end(); /* no increment */)
     {
-        uint8_t harqId = harqFeedbackIt->m_harqProcessId;
-        uint16_t rnti = harqFeedbackIt->m_rnti;
-        NrMacHarqVector& ueHarqVector = GetHarqVectorFn(m_ueMap.find(rnti)->second);
+        const uint8_t harqId = it->m_harqProcessId;
+        const uint16_t rnti = it->m_rnti;
+
+        auto ueIt = m_ueMap.find(rnti);
+        NS_ABORT_IF(ueIt == m_ueMap.end());
+
+        NrMacHarqVector& ueHarqVector = GetHarqVectorFn(ueIt->second);
+
         HarqProcess& ueProcess = ueHarqVector.Get(harqId);
 
-        NS_LOG_INFO("Evaluating feedback: " << *harqFeedbackIt);
-        if (!ueProcess.m_active)
-        {
-            NS_LOG_INFO("UE " << rnti << " HARQ vector: " << ueHarqVector);
-            NS_FATAL_ERROR("Received feedback for a process which is not active");
-        }
+        NS_ABORT_IF(!ueProcess.m_active);
         NS_ABORT_IF(ueProcess.m_dciElement == nullptr);
+        NS_ABORT_IF(ueProcess.m_txAttempts == 0);
 
-        // RV number should not be greater than 3
-        NS_ASSERT(ueProcess.m_dciElement->m_rv < 4);
-        uint8_t maxHarqReTx = m_enableHarqReTx ? 3 : 0;
+        const bool isAck = it->IsReceivedOk();
+        const uint8_t attempts = ueProcess.m_txAttempts;
 
-        if (harqFeedbackIt->IsReceivedOk() || ueProcess.m_dciElement->m_rv == maxHarqReTx)
+        if (attempts == 1)
         {
-            ueHarqVector.Erase(harqId);
-            harqFeedbackIt = harqInfo->erase(harqFeedbackIt);
-            NS_LOG_INFO("Erased processID " << static_cast<uint32_t>(harqId) << " of UE " << rnti
-                                            << " direction " << direction);
+            ++m_totalTbFirstTx;
+
+            if (!isAck)
+            {
+                ++m_totalTbFirstTxNack;
+            }
         }
-        else if (!harqFeedbackIt->IsReceivedOk())
+
+        const bool reachedMax = (!isAck && (attempts >= maxTotalTx));
+
+        if (isAck || reachedMax)
         {
+            if (reachedMax)
+            {
+                ++m_totalTbReachedMax;
+            }
+
+            // attempts - 1 = number of retransmissions
+            m_harqStats(rnti, harqId, attempts - 1, isAck, reachedMax, direction);
+
+            // Release HARQ process
+            ueHarqVector.Erase(harqId);
+            it = harqInfo->erase(it);
+        }
+        else
+        {
+            // NACK and retransmission still allowed
             ueProcess.m_status = HarqProcess::RECEIVED_FEEDBACK;
-            nackReceived++;
-            ++harqFeedbackIt;
-            NS_LOG_INFO("NACK received for UE " << static_cast<uint32_t>(rnti) << " process "
-                                                << static_cast<uint32_t>(harqId) << " direction "
-                                                << direction);
+
+            ++nackReceived;
+            ++m_totalHarqRetx;
+
+            m_harqStats(rnti, harqId, attempts - 1, isAck, reachedMax, direction);
+
+            ++it;
         }
     }
 
     NS_ASSERT(harqInfo->size() == nackReceived);
+}
+
+bool
+NrMacSchedulerNs3::IsHarqReTxEnable() const
+{
+    return (m_maxHarqTx > 0);
 }
 
 /**
@@ -1338,18 +1399,6 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeUlHarq,
     SortUlHarq(activeUlHarq);
 }
 
-/**
- * @brief Compute the number of active DL and UL UE
- * @param activeDlUe map of active DL UE to be filled
- * @param GetLCGFn Function to retrieve the LCG of a UE
- * @param mode UL or DL (to be printed in debug messages)
- *
- * The function loops all available UEs and checks their LC. If one (or more)
- * LC contains bytes, they are marked active and inserted in one of the
- * list passed as input parameters. Every UE is marked as active if it has
- * data to transmit; it is a duty for someone else to not assign two DCI for
- * the same RNTI.
- */
 void
 NrMacSchedulerNs3::ComputeActiveUe(ActiveUeMap* activeUe,
                                    const NrMacSchedulerUeInfo::GetLCGFn& GetLCGFn,
@@ -1357,12 +1406,12 @@ NrMacSchedulerNs3::ComputeActiveUe(ActiveUeMap* activeUe,
                                    const std::string& mode) const
 {
     NS_LOG_FUNCTION(this);
+
     for (const auto& ueInfo : m_ueMap)
     {
         uint32_t totBuffer = 0;
         const auto& ue = ueInfo.second;
 
-        // compute total DL and UL bytes buffered
         for (const auto& lcgInfo : GetLCGFn(ue))
         {
             const auto& lcg = lcgInfo.second;
@@ -1375,9 +1424,23 @@ NrMacSchedulerNs3::ComputeActiveUe(ActiveUeMap* activeUe,
             totBuffer += lcg->GetTotalSize();
         }
 
-        const auto& harqV = GetHarqVector(ue);
+        bool canScheduleNewData = (totBuffer > 0);
 
-        if (totBuffer > 0 && harqV.CanInsert())
+        if (m_enableHarq)
+        {
+            const auto& harqV = GetHarqVector(ue);
+            bool harqAvailable = harqV.CanInsert();
+            canScheduleNewData = canScheduleNewData && harqAvailable;
+
+            if (!harqAvailable)
+            {
+                NS_LOG_INFO("UE " << ue->m_rnti << " " << mode
+                                  << " not eligible for new data because no HARQ process "
+                                     "is available");
+            }
+        }
+
+        if (canScheduleNewData)
         {
             auto it = activeUe->find(ue->m_beamId);
             if (it == activeUe->end())
@@ -1502,18 +1565,31 @@ NrMacSchedulerNs3::DoScheduleDlData(PointInFTPlane* spoint,
                               << " symEnd: " << static_cast<uint32_t>(dci->m_numSym) << " symbols: "
                               << static_cast<uint32_t>(m_macSchedSapUser->GetSymbolsPerSlot()));
 
-            HarqProcess harqProcess(true, HarqProcess::WAITING_FEEDBACK, 0, dci);
-            uint8_t id;
+            uint8_t id = 0;
 
-            if (!ue.first->m_dlHarq.CanInsert())
+            if (m_enableHarq)
             {
-                NS_LOG_INFO("Harq Vector condition for UE " << ue.first->m_rnti << std::endl
-                                                            << ue.first->m_dlHarq);
-                NS_FATAL_ERROR("UE " << ue.first->m_rnti << " does not have DL HARQ space");
-            }
+                HarqProcess harqProcess(true, HarqProcess::WAITING_FEEDBACK, 0, dci);
+                harqProcess.m_txAttempts = 1;
 
-            ue.first->m_dlHarq.Insert(&id, harqProcess);
-            ue.first->m_dlHarq.Get(id).m_dciElement->m_harqProcess = id;
+                if (!ue.first->m_dlHarq.CanInsert())
+                {
+                    NS_LOG_INFO("Harq Vector condition for UE " << ue.first->m_rnti << std::endl
+                                                                << ue.first->m_dlHarq);
+                    NS_FATAL_ERROR("UE " << ue.first->m_rnti << " does not have DL HARQ space");
+                }
+
+                ue.first->m_dlHarq.Insert(&id, harqProcess);
+                ue.first->m_dlHarq.Get(id).m_dciElement->m_harqProcess = id;
+            }
+            else
+            {
+                NS_LOG_INFO("Scheduler HARQ disabled: not allocating DL HARQ process for UE "
+                            << ue.first->m_rnti);
+
+                // Keep a deterministic HARQ process id in the DCI, but do not create state.
+                dci->m_harqProcess = 0;
+            }
 
             // distribute tbsize among the LCs of the UE
             // distributedBytes size is equal to the number of LCs
@@ -1551,10 +1627,14 @@ NrMacSchedulerNs3::DoScheduleDlData(PointInFTPlane* spoint,
                 uint32_t bytes = byteDistribution.m_bytes - 3; // Consider the subPdu overhead
 
                 RlcPduInfo newRlcPdu(lcId, bytes);
-                HarqProcess& process = ue.first->m_dlHarq.Get(dci->m_harqProcess);
 
                 slotInfo.m_rlcPduInfo.push_back(newRlcPdu);
-                process.m_rlcPduInfo.push_back(newRlcPdu);
+
+                if (m_enableHarq)
+                {
+                    HarqProcess& process = ue.first->m_dlHarq.Get(dci->m_harqProcess);
+                    process.m_rlcPduInfo.push_back(newRlcPdu);
+                }
 
                 ue.first->m_dlLCG.at(lcgId)->AssignedData(lcId, bytes, "DL");
 
@@ -1696,18 +1776,36 @@ NrMacSchedulerNs3::DoScheduleUlData(PointInFTPlane* spoint,
                 allocSym += dci->m_numSym;
             }
 
-            if (!ue.first->m_ulHarq.CanInsert())
+            uint8_t id = 0;
+
+            if (m_enableHarq)
             {
-                NS_LOG_INFO("Harq Vector condition for UE " << ue.first->m_rnti << std::endl
-                                                            << ue.first->m_ulHarq);
-                NS_FATAL_ERROR("UE " << ue.first->m_rnti << " does not have UL HARQ space");
+                // Normal HARQ behavior: allocate a HARQ process and keep DCI semantics as produced
+                // by CreateUlDci()
+                if (!ue.first->m_ulHarq.CanInsert())
+                {
+                    NS_LOG_INFO("Harq Vector condition for UE " << ue.first->m_rnti << std::endl
+                                                                << ue.first->m_ulHarq);
+                    NS_FATAL_ERROR("UE " << ue.first->m_rnti << " does not have UL HARQ space");
+                }
+
+                HarqProcess harqProcess(true, HarqProcess::WAITING_FEEDBACK, 0, dci);
+                harqProcess.m_txAttempts = 1;
+                ue.first->m_ulHarq.Insert(&id, harqProcess);
+
+                // Make the DCI carry the allocated HARQ process id
+                ue.first->m_ulHarq.Get(id).m_dciElement->m_harqProcess = id;
+                dci->m_harqProcess = id;
             }
+            else
+            {
+                NS_LOG_INFO("Scheduler HARQ disabled: not allocating UL HARQ process for UE "
+                            << ue.first->m_rnti);
 
-            HarqProcess harqProcess(true, HarqProcess::WAITING_FEEDBACK, 0, dci);
-            uint8_t id;
-            ue.first->m_ulHarq.Insert(&id, harqProcess);
-
-            ue.first->m_ulHarq.Get(id).m_dciElement->m_harqProcess = id;
+                // HARQ disabled semantics: do not create HARQ state, force "new transmission"
+                // indicators
+                dci->m_harqProcess = 0;
+            }
 
             VarTtiAllocInfo slotInfo(dci);
 
@@ -2456,37 +2554,42 @@ NrMacSchedulerNs3::DoScheduleDl(const std::vector<DlHarqInfo>& dlHarqFeedback,
     return (dataSymPerSlot - ulAllocations.m_totUlSym) - dlSymAvail;
 }
 
-/**
- * @brief Decide how to fill the frequency/time of a DL slot
- * @param params parameters for the scheduler
- *
- * The function starts by refreshing the CQI received, and eventually resetting
- * the expired values. Then, the HARQ feedback are processed (ProcessHARQFeedbacks),
- * and finally the expired HARQs are canceled (ResetExpiredHARQ).
- *
- * @see ScheduleDl
- */
 void
 NrMacSchedulerNs3::DoSchedDlTriggerReq(
     const NrMacSchedSapProvider::SchedDlTriggerReqParameters& params)
 {
     NS_LOG_FUNCTION(this);
 
-    // process received CQIs
+    // Refresh DL CQI maps
     m_cqiManagement.RefreshDlCqiMaps(m_ueMap);
 
-    // reset expired HARQ
+    std::vector<DlHarqInfo> dlHarqFeedback;
+
+    /*
+     * Completely bypass HARQ processing.
+     * No reset, no merge, no feedback processing.
+     * Scheduling proceeds as pure new transmissions.
+     */
+    if (!m_enableHarq)
+    {
+        NS_LOG_INFO("Scheduler HARQ disabled: DL scheduling without HARQ");
+
+        // Important: clear any stale retransmission state
+        m_dlHarqToRetransmit.clear();
+
+        ScheduleDl(params, dlHarqFeedback);
+        return;
+    }
+
+    // Reset expired HARQ processes
     for (const auto& itUe : m_ueMap)
     {
         ResetExpiredHARQ(itUe.second->m_rnti, &itUe.second->m_dlHarq);
     }
 
-    // Merge not-retransmitted and received feedback
-    std::vector<DlHarqInfo> dlHarqFeedback;
-
+    // Merge feedback and pending retransmissions
     if (!params.m_dlHarqInfoList.empty() || !m_dlHarqToRetransmit.empty())
     {
-        // m_dlHarqToRetransmit will be cleared inside MergeHARQ
         uint64_t existingSize = m_dlHarqToRetransmit.size();
         uint64_t inSize = params.m_dlHarqInfoList.size();
 
@@ -2494,17 +2597,13 @@ NrMacSchedulerNs3::DoSchedDlTriggerReq(
 
         NS_ASSERT(m_dlHarqToRetransmit.empty());
         NS_ASSERT_MSG(existingSize + inSize == dlHarqFeedback.size(),
-                      " existing: " << existingSize << " received: " << inSize
-                                    << " calculated: " << dlHarqFeedback.size());
+                      "existing: " << existingSize << " received: " << inSize
+                                   << " calculated: " << dlHarqFeedback.size());
 
+        // Remove duplicates and inactive processes
         std::unordered_map<uint16_t, std::set<uint32_t>> feedbacksDup;
 
-        // Let's find out:
-        // 1) Feedback that arrived late (i.e., their process has been marked inactive
-        //    due to timings
-        // 2) Duplicated feedbacks (same UE, same process ID). I don't know why
-        //    these are generated.. but anyway..
-        for (auto it = dlHarqFeedback.begin(); it != dlHarqFeedback.end(); /* no inc */)
+        for (auto it = dlHarqFeedback.begin(); it != dlHarqFeedback.end();)
         {
             if (m_ueMap.find(it->m_rnti) == m_ueMap.end())
             {
@@ -2515,60 +2614,37 @@ NrMacSchedulerNs3::DoSchedDlTriggerReq(
             }
             auto& ueInfo = m_ueMap.find(it->m_rnti)->second;
             auto& process = ueInfo->m_dlHarq.Find(it->m_harqProcessId)->second;
+
             NS_LOG_INFO("Analyzing feedback for UE " << it->m_rnti << " process "
                                                      << static_cast<uint32_t>(it->m_harqProcessId));
+
+            // Remove inactive processes
             if (!process.m_active)
             {
-                NS_LOG_INFO("Feedback for UE " << it->m_rnti << " process "
-                                               << static_cast<uint32_t>(it->m_harqProcessId)
-                                               << " ignored because process is INACTIVE");
-                it = dlHarqFeedback.erase(it); /* INC */
+                NS_LOG_INFO("Feedback ignored (inactive process)");
+                it = dlHarqFeedback.erase(it);
+                continue;
             }
-            else
+
+            // Remove duplicate feedback
+            auto& ueSet = feedbacksDup[it->m_rnti];
+            if (!ueSet.insert(it->m_harqProcessId).second)
             {
-                auto itDuplicated = feedbacksDup.find(it->m_rnti);
-                if (itDuplicated == feedbacksDup.end())
-                {
-                    feedbacksDup.insert(std::make_pair(it->m_rnti, std::set<uint32_t>()));
-                    feedbacksDup.at(it->m_rnti).insert(it->m_harqProcessId);
-                    ++it; /* INC */
-                }
-                else
-                {
-                    if (itDuplicated->second.find(it->m_harqProcessId) ==
-                        itDuplicated->second.end())
-                    {
-                        itDuplicated->second.insert(it->m_harqProcessId);
-                        ++it; /* INC */
-                    }
-                    else
-                    {
-                        NS_LOG_INFO("Feedback for UE "
-                                    << it->m_rnti << " process "
-                                    << static_cast<uint32_t>(it->m_harqProcessId)
-                                    << " ignored because is a duplicate of another feedback");
-                        it = dlHarqFeedback.erase(it); /* INC */
-                    }
-                }
+                NS_LOG_INFO("Feedback ignored (duplicate)");
+                it = dlHarqFeedback.erase(it);
+                continue;
             }
+
+            ++it;
         }
 
         ProcessHARQFeedbacks(&dlHarqFeedback, NrMacSchedulerUeInfo::GetDlHarqVector, "DL");
     }
 
+    // Continue with scheduling
     ScheduleDl(params, dlHarqFeedback);
 }
 
-/**
- * @brief Decide how to fill the frequency/time of a UL slot
- * @param params parameters for the scheduler
- *
- * The function starts by refreshing the CQI received, and eventually resetting
- * the expired values. Then, the HARQ feedback are processed (ProcessHARQFeedbacks),
- * and finally the expired HARQs are canceled (ResetExpiredHARQ).
- *
- * @see ScheduleUl
- */
 void
 NrMacSchedulerNs3::DoSchedUlTriggerReq(
     const NrMacSchedSapProvider::SchedUlTriggerReqParameters& params)
@@ -2578,6 +2654,15 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
     // process received CQIs
     m_cqiManagement.RefreshUlCqiMaps(m_ueMap);
 
+    std::vector<UlHarqInfo> ulHarqFeedback;
+
+    if (!m_enableHarq)
+    {
+        NS_LOG_INFO("Scheduler HARQ disabled: skipping UL HARQ processing");
+        ScheduleUl(params, ulHarqFeedback);
+        return;
+    }
+
     // reset expired HARQ
     for (const auto& itUe : m_ueMap)
     {
@@ -2585,10 +2670,8 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
     }
 
     // Merge not-retransmitted and received feedback
-    std::vector<UlHarqInfo> ulHarqFeedback;
     if (!params.m_ulHarqInfoList.empty() || !m_ulHarqToRetransmit.empty())
     {
-        // m_ulHarqToRetransmit will be cleared inside MergeHARQ
         uint64_t existingSize = m_ulHarqToRetransmit.size();
         uint64_t inSize = params.m_ulHarqInfoList.size();
 
@@ -2599,7 +2682,6 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
                       " existing: " << existingSize << " received: " << inSize
                                     << " calculated: " << ulHarqFeedback.size());
 
-        // if there are feedbacks for expired process, remove them
         for (auto it = ulHarqFeedback.begin(); it != ulHarqFeedback.end(); /* no inc */)
         {
             auto& ueInfo = m_ueMap.find(it->m_rnti)->second;

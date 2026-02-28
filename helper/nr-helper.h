@@ -848,6 +848,8 @@ class NrHelper : public Object
      * @return the number of stream indices (possibly zero) that have been assigned
      */
     int64_t AssignStreams(NetDeviceContainer c, int64_t stream);
+    void SetUeSpectrumPhyAttribute(const std::string& n, const AttributeValue& v);
+    void SetGnbSpectrumPhyAttribute(const std::string& n, const AttributeValue& v);
 
     /// @brief parameters of the gNB or UE antenna arrays
     struct AntennaParams
@@ -973,6 +975,8 @@ class NrHelper : public Object
                          Ptr<NetDevice> ueDev,
                          Ptr<NetDevice> sourceGnbDev,
                          uint16_t targetCellId);
+
+    void SetHarqEnabled(bool enable);
 
   private:
     bool IsMimoFeedbackEnabled() const; ///< Let UE compute MIMO feedback with PMI and RI

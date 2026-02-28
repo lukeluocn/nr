@@ -22,6 +22,7 @@
 #include "nr-phy-mac-common.h"
 #include "nr-radio-bearer-tag.h"
 
+#include "ns3/boolean.h"
 #include "ns3/log.h"
 #include "ns3/spectrum-model.h"
 #include "ns3/uinteger.h"
@@ -447,6 +448,11 @@ NrGnbMac::GetTypeId()
                           UintegerValue(50),
                           MakeUintegerAccessor(&NrGnbMac::SetPreambleTransMax),
                           MakeUintegerChecker<uint8_t>(3, 200))
+            .AddAttribute("EnableHarq",
+                          "If false, gNB MAC will not buffer HARQ TBs nor queue HARQ feedback.",
+                          BooleanValue(true),
+                          MakeBooleanAccessor(&NrGnbMac::m_enableHarq),
+                          MakeBooleanChecker())
             .AddAttribute(
                 "RaResponseWindowSize",
                 "Length of the window for the reception of the random access response (RAR); "
@@ -564,6 +570,40 @@ NrGnbMac::IsHarqReTxEnable() const
 }
 
 void
+NrGnbMac::EnableHarq(bool enable)
+{
+    if (m_enableHarq == enable)
+    {
+        return;
+    }
+
+    m_enableHarq = enable;
+    NS_LOG_INFO("gNB MAC HARQ " << (enable ? "enabled" : "disabled"));
+
+    if (!enable)
+    {
+        // Drop any pending feedback that was collected before disabling
+        m_dlHarqInfoReceived.clear();
+        m_ulHarqInfoReceived.clear();
+
+        // Clear any buffered DL HARQ TB bursts
+        for (auto& [rnti, vec] : m_miDlHarqProcessesPackets)
+        {
+            for (auto& proc : vec)
+            {
+                proc.m_pktBurst = CreateObject<PacketBurst>();
+            }
+        }
+    }
+}
+
+bool
+NrGnbMac::IsHarqEnabled() const
+{
+    return m_enableHarq;
+}
+
+void
 NrGnbMac::ReceiveRachPreamble(uint32_t raId)
 {
     NS_LOG_FUNCTION(this);
@@ -654,7 +694,12 @@ NrGnbMac::DoSlotDlIndication(const SfnSf& sfnSf, LteNrTddSlotType type)
     dlParams.m_snfSf = sfnSf;
 
     // Forward DL HARQ feedbacks collected during last subframe TTI
-    if (!m_dlHarqInfoReceived.empty())
+    if (!m_enableHarq)
+    {
+        // HARQ disabled: drop anything that was queued before the toggle
+        m_dlHarqInfoReceived.clear();
+    }
+    else if (!m_dlHarqInfoReceived.empty())
     {
         dlParams.m_dlHarqInfoList = m_dlHarqInfoReceived;
         // empty local buffer
@@ -800,8 +845,13 @@ NrGnbMac::DoSlotUlIndication(const SfnSf& sfnSf, LteNrTddSlotType type)
     ulParams.m_snfSf = sfnSf;
     ulParams.m_slotType = type;
 
-    // Forward UL HARQ feebacks collected during last TTI
-    if (!m_ulHarqInfoReceived.empty())
+    // Forward UL HARQ feedbacks collected during last TTI
+    if (!m_enableHarq)
+    {
+        // HARQ disabled: drop anything that was queued before the toggle
+        m_ulHarqInfoReceived.clear();
+    }
+    else if (!m_ulHarqInfoReceived.empty())
     {
         ulParams.m_ulHarqInfoList = m_ulHarqInfoReceived;
         // empty local buffer
@@ -1039,10 +1089,16 @@ NrGnbMac::DoReceiveControlMessage(Ptr<NrControlMessage> msg)
         break;
     }
     case (NrControlMessage::DL_HARQ): {
+        if (!m_enableHarq)
+        {
+            NS_LOG_DEBUG("gNB MAC HARQ disabled: dropping DL_HARQ control message");
+            break;
+        }
         Ptr<NrDlHarqFeedbackMessage> dlharq = DynamicCast<NrDlHarqFeedbackMessage>(msg);
         DoDlHarqFeedback(dlharq->GetDlHarqFeedback());
         break;
     }
+
     default:
         NS_LOG_WARN("Control message not supported/expected");
     }
@@ -1052,6 +1108,14 @@ void
 NrGnbMac::DoUlHarqFeedback(const UlHarqInfo& params)
 {
     NS_LOG_FUNCTION(this);
+
+    if (!m_enableHarq)
+    {
+        NS_LOG_DEBUG("gNB MAC HARQ disabled: ignoring UL HARQ feedback rnti="
+                     << params.m_rnti << " harqId=" << unsigned(params.m_harqProcessId));
+        return;
+    }
+
     m_ulHarqInfoReceived.push_back(params);
 }
 
@@ -1059,6 +1123,13 @@ void
 NrGnbMac::DoDlHarqFeedback(const DlHarqInfo& params)
 {
     NS_LOG_FUNCTION(this);
+
+    if (!m_enableHarq)
+    {
+        NS_LOG_DEBUG("gNB MAC HARQ disabled: ignoring DL HARQ feedback rnti="
+                     << params.m_rnti << " harqId=" << unsigned(params.m_harqProcessId));
+        return;
+    }
     // Update HARQ buffer
     auto it = m_miDlHarqProcessesPackets.find(params.m_rnti);
     NS_ASSERT(it != m_miDlHarqProcessesPackets.end());
@@ -1133,7 +1204,10 @@ NrGnbMac::DoTransmitPdu(NrMacSapProvider::TransmitPduParameters params)
     NrRadioBearerTag bearerTag(params.rnti, params.lcid, 0);
     params.pdu->AddPacketTag(bearerTag);
 
-    harqIt->second.at(params.harqProcessId).m_pktBurst->AddPacket(params.pdu);
+    if (m_enableHarq)
+    {
+        harqIt->second.at(params.harqProcessId).m_pktBurst->AddPacket(params.pdu);
+    }
 
     it->second.m_used += params.pdu->GetSize();
     NS_ASSERT_MSG(it->second.m_dci->m_tbSize >= it->second.m_used,

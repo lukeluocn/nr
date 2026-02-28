@@ -805,6 +805,8 @@ class NrGnbPhy : public NrPhy
      * @brief Prepare and schedule all the events needed for the current slot.
      */
     void FillTheEvent();
+    void SetEnableHarq(bool enable);
+    bool GetEnableHarq() const;
 
   private:
     NrGnbPhySapUser* m_phySapUser{nullptr}; //!< MAC SAP user pointer, MAC is user of services of
@@ -921,7 +923,8 @@ class NrGnbPhy : public NrPhy
     uint16_t m_csiRsPeriodicity{10};                    //!< Default CSI-RS periodicity
     std::map<uint16_t, std::set<Ptr<NrUeNetDevice>>> m_csiRsOffsetToUes; //!< Offset to UE map
 
-    Time m_lastBfChange; //!< Saves the timestamp when the beamforming vector changes.
+    Time m_lastBfChange;     //!< Saves the timestamp when the beamforming vector changes.
+    bool m_enableHarq{true}; //!< Whether HARQ feedback/control handling is enabled at PHY
 };
 
 } // namespace ns3

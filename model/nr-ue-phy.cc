@@ -1362,16 +1362,24 @@ void
 NrUePhy::EnqueueDlHarqFeedback(const DlHarqInfo& m)
 {
     NS_LOG_FUNCTION(this);
-    // get the feedback from NrSpectrumPhy and send it through ideal PUCCH to gNB
+
+    if (!m_enableHarq)
+    {
+        NS_LOG_INFO("UE PHY HARQ disabled: dropping DL HARQ feedback for rnti="
+                    << m.m_rnti << " harqId=" << +m.m_harqProcessId << " slot=" << m_currentSlot);
+        return;
+    }
+
     Ptr<NrDlHarqFeedbackMessage> msg = Create<NrDlHarqFeedbackMessage>();
     msg->SetSourceBwp(GetBwpId());
     msg->SetDlHarqFeedback(m);
 
     auto k1It = m_harqIdToK1Map.find(m.m_harqProcessId);
+    NS_ASSERT(k1It != m_harqIdToK1Map.end());
 
-    NS_LOG_DEBUG("ReceiveNrDlHarqFeedback" << " Harq Process " << static_cast<uint32_t>(k1It->first)
-                                           << " K1: " << k1It->second << " Frame "
-                                           << m_currentSlot);
+    NS_LOG_DEBUG("ReceiveNrDlHarqFeedback"
+                 << " Harq Process " << static_cast<uint32_t>(k1It->first)
+                 << " K1: " << k1It->second << " Frame " << m_currentSlot);
 
     Time event = m_lastSlotStart + (GetSlotPeriod() * k1It->second);
     if (event <= Simulator::Now())

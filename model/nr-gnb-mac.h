@@ -243,6 +243,9 @@ class NrGnbMac : public Object
                                                      const uint8_t bwpId,
                                                      Ptr<NrControlMessage>);
 
+    void EnableHarq(bool enable);
+    bool IsHarqEnabled() const;
+
   protected:
     /**
      * @brief DoDispose method inherited from Object
@@ -332,6 +335,7 @@ class NrGnbMac : public Object
 
   private:
     bool HasMsg3Allocations(const SlotAllocInfo& slotInfo);
+    bool m_enableHarq{true};
 
     struct NrDlHarqProcessInfo
     {

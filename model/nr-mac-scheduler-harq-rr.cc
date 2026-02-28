@@ -173,7 +173,7 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
             NS_ASSERT_MSG(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK,
                           "Process " << static_cast<uint32_t>(it->first)
                                      << " is not in RECEIVED_FEEDBACK status");
-
+            harqProcess.m_txAttempts++;
             harqProcess.m_status = HarqProcess::WAITING_FEEDBACK;
             harqProcess.m_timer = 0;
 
@@ -306,6 +306,10 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
             allocatedUe.push_back(dciInfoReTx->m_rnti);
 
             NS_ASSERT(dciInfoReTx->m_format == DciInfoElementTdma::DL);
+            static const uint8_t rvSequence[4] = {0, 2, 3, 1};
+
+            uint8_t nextRv = rvSequence[(harqProcess.m_txAttempts - 1) % 4];
+
             auto dci = std::make_shared<DciInfoElementTdma>(dciInfoReTx->m_rnti,
                                                             dciInfoReTx->m_format,
                                                             dciInfoReTx->m_symStart,
@@ -315,7 +319,7 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
                                                             dciInfoReTx->m_precMats,
                                                             dciInfoReTx->m_tbSize,
                                                             0,
-                                                            dciInfoReTx->m_rv + 1,
+                                                            nextRv, // standard compliant
                                                             DciInfoElementTdma::DATA,
                                                             dciInfoReTx->m_bwpIndex,
                                                             dciInfoReTx->m_tpc);
@@ -429,20 +433,23 @@ NrMacSchedulerHarqRr::ScheduleUlHarq(
 
             NS_ASSERT(dciInfoReTx->m_format == DciInfoElementTdma::UL);
 
-            auto dci =
-                std::make_shared<DciInfoElementTdma>(dciInfoReTx->m_rnti,
-                                                     dciInfoReTx->m_format,
-                                                     startingPoint->m_sym - dciInfoReTx->m_numSym,
-                                                     dciInfoReTx->m_numSym,
-                                                     dciInfoReTx->m_mcs,
-                                                     dciInfoReTx->m_rank,
-                                                     dciInfoReTx->m_precMats,
-                                                     dciInfoReTx->m_tbSize,
-                                                     0,
-                                                     dciInfoReTx->m_rv + 1,
-                                                     DciInfoElementTdma::DATA,
-                                                     dciInfoReTx->m_bwpIndex,
-                                                     dciInfoReTx->m_tpc);
+            static const uint8_t rvSequence[4] = {0, 2, 3, 1};
+
+            uint8_t nextRv = rvSequence[(harqProcess.m_txAttempts - 1) % 4];
+
+            auto dci = std::make_shared<DciInfoElementTdma>(dciInfoReTx->m_rnti,
+                                                            dciInfoReTx->m_format,
+                                                            dciInfoReTx->m_symStart,
+                                                            dciInfoReTx->m_numSym,
+                                                            dciInfoReTx->m_mcs,
+                                                            dciInfoReTx->m_rank,
+                                                            dciInfoReTx->m_precMats,
+                                                            dciInfoReTx->m_tbSize,
+                                                            0,
+                                                            nextRv, // standard compliant
+                                                            DciInfoElementTdma::DATA,
+                                                            dciInfoReTx->m_bwpIndex,
+                                                            dciInfoReTx->m_tpc);
             dci->m_rbgBitmask = harqProcess.m_dciElement->m_rbgBitmask;
             dci->m_harqProcess = harqId;
             harqProcess.m_dciElement = dci;

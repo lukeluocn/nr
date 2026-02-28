@@ -165,6 +165,12 @@ NrSpectrumPhy::GetTypeId()
                 UintegerValue(1),
                 MakeUintegerAccessor(&NrSpectrumPhy::SetNumPanels, &NrSpectrumPhy::GetNumPanels),
                 MakeUintegerChecker<uint8_t>())
+            .AddAttribute(
+                "EnableHarq",
+                "If false, disables PHY HARQ combining/history (soft buffers).",
+                BooleanValue(true),
+                MakeBooleanAccessor(&NrSpectrumPhy::SetEnableHarq, &NrSpectrumPhy::GetEnableHarq),
+                MakeBooleanChecker())
             .AddTraceSource("RxPacketTraceGnb",
                             "The no. of packets received and transmitted by the Base Station",
                             MakeTraceSourceAccessor(&NrSpectrumPhy::m_rxPacketTraceGnb),
@@ -256,6 +262,30 @@ void
 NrSpectrumPhy::IncrementActiveTransmissions()
 {
     m_activeTransmissions++;
+}
+
+void
+NrSpectrumPhy::SetEnableHarq(bool enable)
+{
+    if (m_enableHarq == enable)
+    {
+        return;
+    }
+    m_enableHarq = enable;
+
+    // Propagate to embedded HARQ module
+    m_harqPhyModule.SetEnableHarq(enable);
+
+    if (!enable)
+    {
+        NS_LOG_INFO("NrSpectrumPhy HARQ disabled: cleared HARQ history");
+    }
+}
+
+bool
+NrSpectrumPhy::GetEnableHarq() const
+{
+    return m_enableHarq;
 }
 
 void
