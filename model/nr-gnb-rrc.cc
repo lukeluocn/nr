@@ -16,6 +16,7 @@
 
 #include "bandwidth-part-gnb.h"
 #include "nr-common.h"
+#include "nr-mac-scheduler.h"
 #include "nr-pdcp.h"
 #include "nr-qos-flow-tag.h"
 #include "nr-radio-bearer-info.h"
@@ -225,7 +226,7 @@ NrUeManager::ConfigureSrb0()
         // m_rnti and lcid will be used from passed lcinfo structure. See FF LTE MAC Scheduler
         // Iinterface Specification v1.11, 4.3.4 logicalChannelConfigListElement
         lcinfo.lcGroup = 0;
-        lcinfo.fiveQi = 0;
+        lcinfo.fiveQi = 5; // Arbitrary 5QI to route UE RRC UL messages through BWP manager
         lcinfo.resourceType = 0;
         lcinfo.mbrUl = 0;
         lcinfo.mbrDl = 0;
@@ -2366,6 +2367,12 @@ NrGnbRrc::ConfigureCell(const std::map<uint8_t, Ptr<BandwidthPartGnb>>& ccPhyCon
         sib1.cellAccessRelatedInfo.plmnIdentityInfo.plmnIdentity = 0; // not used
         sib1.cellSelectionInfo.qQualMin = -34;          // not used, set as minimum value
         sib1.cellSelectionInfo.qRxLevMin = m_qRxLevMin; // set as minimum value
+        sib1.servingCellConfigCommon.numerology = it.second->GetPhy()->GetNumerology();
+        sib1.servingCellConfigCommon.dlCtrlSymsNum = it.second->GetScheduler()->GetDlCtrlSyms();
+        sib1.servingCellConfigCommon.ulCtrlSymsNum = it.second->GetScheduler()->GetUlCtrlSyms();
+        sib1.servingCellConfigCommon.symbolsPerSlot = it.second->GetPhy()->GetSymbolsPerSlot();
+        sib1.servingCellConfigCommon.tddPattern = it.second->GetPhy()->GetPattern();
+        sib1.servingCellConfigCommon.rbgSize = it.second->GetPhy()->GetNumRbPerRbg();
         m_sib1.push_back(sib1);
         m_cphySapProvider.at(it.first)->SetSystemInformationBlockType1(sib1);
     }

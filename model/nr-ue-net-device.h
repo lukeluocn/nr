@@ -194,7 +194,19 @@ class NrUeNetDevice : public NrNetDevice
     NS_DEPRECATED("Obsolete method")
     void UpdateConfig();
 
+    /**
+     * @brief Get earfcn for a given bandwidth part id
+     * @param bwpId Bandwidth part Id
+     * @return earfcn
+     */
     uint32_t GetBwpArfcn(uint8_t index) const;
+
+    /**
+     * @brief Get the local bandwidth part id for a target arfcn
+     * @param arfcn target ARFCN of BWP
+     * @return Bandwidth part Id
+     */
+    uint16_t GetArfcnBwpId(uint32_t arfcn) const;
 
   protected:
     // inherited from Object

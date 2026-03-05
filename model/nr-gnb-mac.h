@@ -88,6 +88,17 @@ class NrGnbMac : public Object
     uint32_t GetNumRbPerRbg() const;
 
     /**
+     * @return The number of resource blocks in the last RBG.
+     * This function will be called through SAP interfaces by PHY and scheduler,
+     * to obtain this information from MAC.
+     * Note that this functions can be named without "Do" prefix,
+     * since it does not change the state of the object and can be exposed to
+     * everyone, not only through SAP.
+     *
+     */
+    uint32_t GetNumRbsInLastRbg() const;
+
+    /**
      * @brief Sets the number of HARQ processes
      * @param numHarqProcess the maximum number of harq processes
      */
@@ -358,8 +369,8 @@ class NrGnbMac : public Object
     NrCcmMacSapProvider* m_ccmMacSapProvider; ///< CCM MAC SAP provider
     NrCcmMacSapUser* m_ccmMacSapUser;         ///< CCM MAC SAP user
 
-    int32_t m_numRbPerRbg{-1}; //!< number of resource blocks within the channel bandwidth
-
+    uint32_t m_numRbPerRbg{0}; //!< number of resource blocks within the channel bandwidth
+    uint32_t m_numRbsInLastRbg; //!< to handle bandwidths that are not multiple of RBG size, we store of the smaller RBG
     uint8_t m_numHarqProcess{20}; //!< number of HARQ processes
 
     std::unordered_map<uint32_t, struct NrMacPduInfo> m_macPduMap;
