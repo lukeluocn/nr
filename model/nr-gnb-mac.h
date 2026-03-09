@@ -175,6 +175,27 @@ class NrGnbMac : public Object
      */
     void BeamChangeReport(BeamId beamId, uint8_t rnti);
 
+
+    /**
+     * @brief Enable or disable HARQ functionality in the gNB MAC.
+     *
+     * When disabled, HARQ-related mechanisms such as retransmissions
+     * and feedback processing are bypassed. This can be useful for
+     * experiments where HARQ behavior needs to be evaluated or disabled.
+     *
+     * @param enable True to enable HARQ, false to disable it.
+     */
+    void EnableHarq(bool enable);
+
+    /**
+     * @brief Check whether HARQ functionality is enabled.
+     *
+     * @return True if HARQ is enabled, false otherwise.
+     */
+    bool IsHarqEnabled() const;
+
+    
+
     /**
      * TracedCallback signature for DL and UL data scheduling events.
      *
@@ -243,8 +264,8 @@ class NrGnbMac : public Object
                                                      const uint8_t bwpId,
                                                      Ptr<NrControlMessage>);
 
-    void EnableHarq(bool enable);
-    bool IsHarqEnabled() const;
+
+
 
   protected:
     /**
