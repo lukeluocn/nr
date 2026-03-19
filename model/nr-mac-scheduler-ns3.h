@@ -555,7 +555,7 @@ class NrMacSchedulerNs3 : public NrMacScheduler
      *
      * @return Returns true if HARQ ReTx are enabled; otherwise false
      */
-    bool IsHarqReTxEnable() const;
+    bool IsHarqReTxEnable() const override;
 
     /**
      * @brief Enable or disable the HARQ lifecycle in the scheduler.

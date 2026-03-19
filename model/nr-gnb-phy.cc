@@ -1928,20 +1928,24 @@ NrGnbPhy::PhyCtrlMessagesReceived(const Ptr<NrControlMessage>& msg)
     }
     else if (msg->GetMessageType() == NrControlMessage::DL_HARQ)
     {
-        if (!m_enableHarq)
-        {
-            NS_LOG_INFO("HARQ disabled: dropping DL_HARQ ctrl msg at gNB PHY");
-            return;
-        }
-
         Ptr<NrDlHarqFeedbackMessage> dlharqMsg = DynamicCast<NrDlHarqFeedbackMessage>(msg);
         DlHarqInfo dlharq = dlharqMsg->GetDlHarqFeedback();
+
         if (m_ueAttachedRnti.find(dlharq.m_rnti) != m_ueAttachedRnti.end())
         {
             m_phyRxedCtrlMsgsTrace(m_currentSlot, GetCellId(), dlharq.m_rnti, GetBwpId(), msg);
 
-            NS_LOG_INFO("Received DL_HARQ for RNTI: " << dlharq.m_rnti << " in slot "
-                                                      << m_currentSlot);
+            if (!m_enableHarq)
+            {
+                NS_LOG_INFO("HARQ disabled: forwarding DL_HARQ ctrl msg at gNB PHY for RNTI "
+                            << dlharq.m_rnti << " in slot " << m_currentSlot);
+            }
+            else
+            {
+                NS_LOG_INFO("Received DL_HARQ for RNTI: " << dlharq.m_rnti << " in slot "
+                                                          << m_currentSlot);
+            }
+
             m_phySapUser->ReceiveControlMessage(msg);
         }
     }
@@ -2055,17 +2059,20 @@ NrGnbPhy::ReportUlHarqFeedback(const UlHarqInfo& mes)
 {
     NS_LOG_FUNCTION(this);
 
-    if (!m_enableHarq)
-    {
-        NS_LOG_INFO("HARQ disabled: dropping UL HARQ feedback forwarding at gNB PHY");
-        return;
-    }
-
-    // forward to scheduler
+    // Always forward feedback to scheduler
     if (m_ueAttachedRnti.find(mes.m_rnti) != m_ueAttachedRnti.end())
     {
-        NS_LOG_INFO("Received UL HARQ feedback " << mes.IsReceivedOk()
-                                                 << " and forwarding to the scheduler");
+        if (!m_enableHarq)
+        {
+            NS_LOG_INFO("HARQ disabled: forwarding UL HARQ feedback (forced ACK) for RNTI "
+                        << mes.m_rnti);
+        }
+        else
+        {
+            NS_LOG_INFO("Received UL HARQ feedback " << mes.IsReceivedOk()
+                                                     << " and forwarding to the scheduler");
+        }
+
         m_phySapUser->UlHarqFeedback(mes);
     }
 }

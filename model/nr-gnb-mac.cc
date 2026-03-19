@@ -693,13 +693,7 @@ NrGnbMac::DoSlotDlIndication(const SfnSf& sfnSf, LteNrTddSlotType type)
     dlParams.m_slotType = type;
     dlParams.m_snfSf = sfnSf;
 
-    // Forward DL HARQ feedbacks collected during last subframe TTI
-    if (!m_enableHarq)
-    {
-        // HARQ disabled: drop anything that was queued before the toggle
-        m_dlHarqInfoReceived.clear();
-    }
-    else if (!m_dlHarqInfoReceived.empty())
+    if (!m_dlHarqInfoReceived.empty())
     {
         dlParams.m_dlHarqInfoList = m_dlHarqInfoReceived;
         // empty local buffer
@@ -845,13 +839,7 @@ NrGnbMac::DoSlotUlIndication(const SfnSf& sfnSf, LteNrTddSlotType type)
     ulParams.m_snfSf = sfnSf;
     ulParams.m_slotType = type;
 
-    // Forward UL HARQ feedbacks collected during last TTI
-    if (!m_enableHarq)
-    {
-        // HARQ disabled: drop anything that was queued before the toggle
-        m_ulHarqInfoReceived.clear();
-    }
-    else if (!m_ulHarqInfoReceived.empty())
+    if (!m_ulHarqInfoReceived.empty())
     {
         ulParams.m_ulHarqInfoList = m_ulHarqInfoReceived;
         // empty local buffer
@@ -1089,11 +1077,6 @@ NrGnbMac::DoReceiveControlMessage(Ptr<NrControlMessage> msg)
         break;
     }
     case (NrControlMessage::DL_HARQ): {
-        if (!m_enableHarq)
-        {
-            NS_LOG_DEBUG("gNB MAC HARQ disabled: dropping DL_HARQ control message");
-            break;
-        }
         Ptr<NrDlHarqFeedbackMessage> dlharq = DynamicCast<NrDlHarqFeedbackMessage>(msg);
         DoDlHarqFeedback(dlharq->GetDlHarqFeedback());
         break;
@@ -1111,11 +1094,14 @@ NrGnbMac::DoUlHarqFeedback(const UlHarqInfo& params)
 
     if (!m_enableHarq)
     {
-        NS_LOG_DEBUG("gNB MAC HARQ disabled: ignoring UL HARQ feedback rnti="
+        NS_LOG_DEBUG("gNB MAC HARQ disabled: forwarding UL HARQ feedback for stats only, rnti="
                      << params.m_rnti << " harqId=" << unsigned(params.m_harqProcessId));
+
+        // No DL trace here — UL has no equivalent trace in this MAC
+        m_ulHarqInfoReceived.push_back(params);
+
         return;
     }
-
     m_ulHarqInfoReceived.push_back(params);
 }
 
@@ -1126,8 +1112,14 @@ NrGnbMac::DoDlHarqFeedback(const DlHarqInfo& params)
 
     if (!m_enableHarq)
     {
-        NS_LOG_DEBUG("gNB MAC HARQ disabled: ignoring DL HARQ feedback rnti="
+        NS_LOG_DEBUG("gNB MAC HARQ disabled: forwarding DL HARQ feedback for stats only, rnti="
                      << params.m_rnti << " harqId=" << unsigned(params.m_harqProcessId));
+
+        // ✔ keep stats
+        m_dlHarqFeedback(params);
+        m_dlHarqInfoReceived.push_back(params);
+
+        // ✔ skip HARQ buffer logic
         return;
     }
     // Update HARQ buffer

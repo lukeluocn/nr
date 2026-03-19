@@ -23,10 +23,6 @@ const NrErrorModel::NrErrorModelHistory&
 NrHarqPhy::GetHarqProcessInfoDl(uint16_t rnti, uint8_t harqProcId)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return m_emptyHistory;
-    }
     return GetHarqProcessInfo(&m_dlHistory, rnti, harqProcId);
 }
 
@@ -34,10 +30,6 @@ const NrErrorModel::NrErrorModelHistory&
 NrHarqPhy::GetHarqProcessInfoUl(uint16_t rnti, uint8_t harqProcId)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return m_emptyHistory;
-    }
     return GetHarqProcessInfo(&m_ulHistory, rnti, harqProcId);
 }
 
@@ -47,10 +39,6 @@ NrHarqPhy::UpdateDlHarqProcessStatus(uint16_t rnti,
                                      const Ptr<NrErrorModelOutput>& output)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return;
-    }
     UpdateHarqProcessStatus(&m_dlHistory, rnti, harqProcId, output);
 }
 
@@ -58,10 +46,6 @@ void
 NrHarqPhy::ResetDlHarqProcessStatus(uint16_t rnti, uint8_t id)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return;
-    }
     ResetHarqProcessStatus(&m_dlHistory, rnti, id);
 }
 
@@ -71,10 +55,6 @@ NrHarqPhy::UpdateUlHarqProcessStatus(uint16_t rnti,
                                      const Ptr<NrErrorModelOutput>& output)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return;
-    }
     UpdateHarqProcessStatus(&m_ulHistory, rnti, harqProcId, output);
 }
 
@@ -82,10 +62,6 @@ void
 NrHarqPhy::ResetUlHarqProcessStatus(uint16_t rnti, uint8_t id)
 {
     NS_LOG_FUNCTION(this);
-    if (!m_enableHarq)
-    {
-        return;
-    }
     ResetHarqProcessStatus(&m_ulHistory, rnti, id);
 }
 

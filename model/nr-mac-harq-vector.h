@@ -211,12 +211,4 @@ class NrMacHarqVector : private std::unordered_map<uint8_t, HarqProcess>
     uint8_t m_usedSize{0}; //!< Number of ACTIVE processes
 };
 
-/**
- * @brief Print HarqProcess onto a ostream
- * @param os Ostream output
- * @param item Item to print
- * @return the Ostream for concatenation
- */
-std::ostream& operator<<(std::ostream& os, const HarqProcess& item);
-
 } // namespace ns3

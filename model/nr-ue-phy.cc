@@ -430,9 +430,7 @@ NrUePhy::SetEnableHarq(bool enable)
 
     if (!m_enableHarq)
     {
-        NS_LOG_INFO("UE PHY HARQ disabled");
-        // No local queue to clear; pending HARQ feedback messages are dropped
-        // in DoSendControlMessageNow(), and new ones are blocked in EnqueueDlHarqFeedback().
+        NS_LOG_INFO("UE PHY HARQ disabled: feedback will still be forwarded (forced ACK)");
     }
 }
 
@@ -629,7 +627,7 @@ NrUePhy::InsertFutureAllocation(const SfnSf& sfnSf, const std::shared_ptr<DciInf
     }
     else
     {
-        SlotAllocInfo slotAllocInfo = SlotAllocInfo(sfnSf);
+        auto slotAllocInfo = SlotAllocInfo(sfnSf);
         slotAllocInfo.m_varTtiAllocInfo.push_back(varTtiInfo);
         PushBackSlotAllocInfo(slotAllocInfo);
     }

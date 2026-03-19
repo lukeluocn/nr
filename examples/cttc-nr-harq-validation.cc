@@ -256,8 +256,37 @@ main(int argc, char* argv[])
     std::cout << "\n===== HARQ Detailed Stats =====\n";
     std::cout << "Avg Retx per TB: " << sched->GetAvgRetxPerTb() << "\n";
     std::cout << "HARQ overhead: " << sched->GetHarqOverhead() * 100 << " %\n";
-    std::cout << "BLER before HARQ: " << sched->GetBlerBeforeHarq() << "\n";
-    std::cout << "BLER after HARQ: " << sched->GetBlerAfterHarq() << "\n";
+
+    double blerBefore = 0.0;
+    double blerAfter = 0.0;
+
+    if (enableHarq)
+    {
+        blerBefore = sched->GetBlerBeforeHarq();
+        blerAfter = sched->GetBlerAfterHarq();
+    }
+    else
+    {
+        // Compute BLER from FlowMonitor stats
+        uint64_t txPackets = 0;
+        uint64_t rxPackets = 0;
+
+        for (const auto& flow : stats)
+        {
+            txPackets += flow.second.txPackets;
+            rxPackets += flow.second.rxPackets;
+        }
+
+        if (txPackets > 0)
+        {
+            blerBefore = static_cast<double>(txPackets - rxPackets) / txPackets;
+            blerAfter = blerBefore; // no HARQ → same value
+        }
+    }
+
+    std::cout << "BLER before HARQ: " << blerBefore << "\n";
+    std::cout << "BLER after HARQ: " << blerAfter << "\n";
+
     std::cout << "% TB reaching maxHarqTx: " << sched->GetTbReachedMaxRatio() * 100 << " %\n";
 
     Simulator::Destroy();

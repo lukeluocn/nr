@@ -2565,18 +2565,16 @@ NrMacSchedulerNs3::DoSchedDlTriggerReq(
 
     std::vector<DlHarqInfo> dlHarqFeedback;
 
-    /*
-     * Completely bypass HARQ processing.
-     * No reset, no merge, no feedback processing.
-     * Scheduling proceeds as pure new transmissions.
-     */
     if (!m_enableHarq)
     {
-        NS_LOG_INFO("Scheduler HARQ disabled: DL scheduling without HARQ");
+        NS_LOG_INFO("Scheduler HARQ disabled: skipping DL HARQ processing");
 
-        // Important: clear any stale retransmission state
+        // No HARQ lifecycle when disabled
         m_dlHarqToRetransmit.clear();
 
+        // Do not process params.m_dlHarqInfoList here:
+        // there is no active HARQ state in the scheduler when HARQ is disabled,
+        // so ProcessHARQFeedbacks() would abort.
         ScheduleDl(params, dlHarqFeedback);
         return;
     }
@@ -2600,33 +2598,26 @@ NrMacSchedulerNs3::DoSchedDlTriggerReq(
                       "existing: " << existingSize << " received: " << inSize
                                    << " calculated: " << dlHarqFeedback.size());
 
-        // Remove duplicates and inactive processes
         std::unordered_map<uint16_t, std::set<uint32_t>> feedbacksDup;
 
         for (auto it = dlHarqFeedback.begin(); it != dlHarqFeedback.end();)
         {
-            if (m_ueMap.find(it->m_rnti) == m_ueMap.end())
+            auto ueIt = m_ueMap.find(it->m_rnti);
+            if (ueIt == m_ueMap.end())
             {
-                NS_LOG_INFO("UE was released, but HARQ feedback remained in a buffer. We dispose "
-                            "of it here.");
+                NS_LOG_INFO("UE was released, but HARQ feedback remained in a buffer. Discarding.");
                 it = dlHarqFeedback.erase(it);
                 continue;
             }
-            auto& ueInfo = m_ueMap.find(it->m_rnti)->second;
-            auto& process = ueInfo->m_dlHarq.Find(it->m_harqProcessId)->second;
 
-            NS_LOG_INFO("Analyzing feedback for UE " << it->m_rnti << " process "
-                                                     << static_cast<uint32_t>(it->m_harqProcessId));
-
-            // Remove inactive processes
-            if (!process.m_active)
+            auto harqIt = ueIt->second->m_dlHarq.Find(it->m_harqProcessId);
+            if (harqIt == ueIt->second->m_dlHarq.End() || !harqIt->second.m_active)
             {
                 NS_LOG_INFO("Feedback ignored (inactive process)");
                 it = dlHarqFeedback.erase(it);
                 continue;
             }
 
-            // Remove duplicate feedback
             auto& ueSet = feedbacksDup[it->m_rnti];
             if (!ueSet.insert(it->m_harqProcessId).second)
             {
@@ -2641,7 +2632,6 @@ NrMacSchedulerNs3::DoSchedDlTriggerReq(
         ProcessHARQFeedbacks(&dlHarqFeedback, NrMacSchedulerUeInfo::GetDlHarqVector, "DL");
     }
 
-    // Continue with scheduling
     ScheduleDl(params, dlHarqFeedback);
 }
 
@@ -2651,7 +2641,7 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
 {
     NS_LOG_FUNCTION(this);
 
-    // process received CQIs
+    // Process received CQIs
     m_cqiManagement.RefreshUlCqiMaps(m_ueMap);
 
     std::vector<UlHarqInfo> ulHarqFeedback;
@@ -2659,11 +2649,18 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
     if (!m_enableHarq)
     {
         NS_LOG_INFO("Scheduler HARQ disabled: skipping UL HARQ processing");
+
+        // No HARQ lifecycle when disabled
+        m_ulHarqToRetransmit.clear();
+
+        // Do not process params.m_ulHarqInfoList here:
+        // there is no active HARQ state in the scheduler when HARQ is disabled,
+        // so ProcessHARQFeedbacks() would abort.
         ScheduleUl(params, ulHarqFeedback);
         return;
     }
 
-    // reset expired HARQ
+    // Reset expired HARQ
     for (const auto& itUe : m_ueMap)
     {
         ResetExpiredHARQ(itUe.second->m_rnti, &itUe.second->m_ulHarq);
@@ -2679,24 +2676,29 @@ NrMacSchedulerNs3::DoSchedUlTriggerReq(
 
         NS_ASSERT(m_ulHarqToRetransmit.empty());
         NS_ASSERT_MSG(existingSize + inSize == ulHarqFeedback.size(),
-                      " existing: " << existingSize << " received: " << inSize
-                                    << " calculated: " << ulHarqFeedback.size());
+                      "existing: " << existingSize << " received: " << inSize
+                                   << " calculated: " << ulHarqFeedback.size());
 
-        for (auto it = ulHarqFeedback.begin(); it != ulHarqFeedback.end(); /* no inc */)
+        for (auto it = ulHarqFeedback.begin(); it != ulHarqFeedback.end();)
         {
-            auto& ueInfo = m_ueMap.find(it->m_rnti)->second;
-            auto& process = ueInfo->m_ulHarq.Find(it->m_harqProcessId)->second;
-            if (!process.m_active)
+            auto ueIt = m_ueMap.find(it->m_rnti);
+            if (ueIt == m_ueMap.end())
+            {
+                it = ulHarqFeedback.erase(it);
+                continue;
+            }
+
+            auto harqIt = ueIt->second->m_ulHarq.Find(it->m_harqProcessId);
+            if (harqIt == ueIt->second->m_ulHarq.End() || !harqIt->second.m_active)
             {
                 NS_LOG_INFO("Feedback for UE " << it->m_rnti << " process "
                                                << static_cast<uint32_t>(it->m_harqProcessId)
                                                << " ignored because process is INACTIVE");
                 it = ulHarqFeedback.erase(it);
+                continue;
             }
-            else
-            {
-                ++it;
-            }
+
+            ++it;
         }
 
         ProcessHARQFeedbacks(&ulHarqFeedback, NrMacSchedulerUeInfo::GetUlHarqVector, "UL");
