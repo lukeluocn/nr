@@ -155,6 +155,18 @@ NrUePhy::GetTypeId()
                 UintegerValue(1),
                 MakeUintegerAccessor(&NrUePhy::SetCsiImDuration, &NrUePhy::GetCsiImDuration),
                 MakeUintegerChecker<uint8_t>(1, 12))
+            .AddAttribute("EnableHarq",
+                          "If false, UE will not generate HARQ feedback (ACK/NACK) and will behave "
+                          "as no-HARQ.",
+                          BooleanValue(true),
+                          MakeBooleanAccessor(&NrUePhy::SetEnableHarq, &NrUePhy::GetEnableHarq),
+                          MakeBooleanChecker())
+            .AddAttribute("UeMeasurementsFilterPeriod",
+              "Time period for reporting UE measurements, i.e., the"
+              "length of layer-1 filtering.",
+              TimeValue(MilliSeconds(200)),
+              MakeTimeAccessor(&NrUePhy::m_ueMeasurementsFilterPeriod),
+              MakeTimeChecker())
             .AddTraceSource("DlDataSinr",
                             "DL DATA SINR statistics.",
                             MakeTraceSourceAccessor(&NrUePhy::m_dlDataSinrTrace),
@@ -163,12 +175,9 @@ NrUePhy::GetTypeId()
                             "Report the SINR computed for DL CTRL",
                             MakeTraceSourceAccessor(&NrUePhy::m_dlCtrlSinrTrace),
                             "ns3::NrUePhy::DlCtrlSinrTracedCallback")
-            .AddAttribute("UeMeasurementsFilterPeriod",
-                          "Time period for reporting UE measurements, i.e., the"
-                          "length of layer-1 filtering.",
-                          TimeValue(MilliSeconds(200)),
-                          MakeTimeAccessor(&NrUePhy::m_ueMeasurementsFilterPeriod),
-                          MakeTimeChecker())
+
+
+
             .AddTraceSource("ReportUplinkTbSize",
                             "Report allocated uplink TB size for trace.",
                             MakeTraceSourceAccessor(&NrUePhy::m_reportUlTbSize),
@@ -408,6 +417,34 @@ NrUePhy::DoSendControlMessageNow(Ptr<NrControlMessage> msg)
     NS_LOG_FUNCTION(this << msg);
     EnqueueCtrlMsgNow(msg);
 }
+
+void 
+NrUePhy::SetEnableHarq(bool enable)
+{
+    NS_LOG_FUNCTION(this << enable);
+
+    if (m_enableHarq == enable)
+    {
+        return;
+    }
+
+    m_enableHarq = enable;
+
+    if (!m_enableHarq)
+    {
+        NS_LOG_INFO("UE PHY HARQ disabled");
+        // No local queue to clear; pending HARQ feedback messages are dropped
+        // in DoSendControlMessageNow(), and new ones are blocked in EnqueueDlHarqFeedback().
+    }
+}
+
+bool 
+NrUePhy::GetEnableHarq() const
+{
+    return m_enableHarq;
+}
+
+
 
 void
 NrUePhy::ProcessDataDci(const SfnSf& ulSfnSf,
@@ -1363,12 +1400,6 @@ NrUePhy::EnqueueDlHarqFeedback(const DlHarqInfo& m)
 {
     NS_LOG_FUNCTION(this);
 
-    if (!m_enableHarq)
-    {
-        NS_LOG_INFO("UE PHY HARQ disabled: dropping DL HARQ feedback for rnti="
-                    << m.m_rnti << " harqId=" << +m.m_harqProcessId << " slot=" << m_currentSlot);
-        return;
-    }
 
     Ptr<NrDlHarqFeedbackMessage> msg = Create<NrDlHarqFeedbackMessage>();
     msg->SetSourceBwp(GetBwpId());

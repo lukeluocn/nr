@@ -75,8 +75,6 @@ main(int argc, char* argv[])
         LogComponentEnable("CttcHarqValidation", LOG_LEVEL_INFO);
     }
 
-    // Make RLC behavior deterministic and emphasize HARQ impact (optional but useful)
-    Config::SetDefault("ns3::NrGnbRrc::EpsBearerToRlcMapping", EnumValue(NrGnbRrc::RLC_AM_ALWAYS));
 
     // ---- Nodes ----
     NodeContainer gnbNodes;
@@ -164,14 +162,13 @@ main(int argc, char* argv[])
     // ---- Traffic (DL UDP) ----
     uint16_t dlPort = 1234;
 
-    NrEpsBearer bearer(NrEpsBearer::NGBR_LOW_LAT_EMBB);
-    Ptr<NrEpcTft> tft = Create<NrEpcTft>();
-    NrEpcTft::PacketFilter pf;
-    pf.localPortStart = dlPort;
-    pf.localPortEnd = dlPort;
-    tft->Add(pf);
+    // Create a QoS flow and a rule matching the DL UDP port
+    NrQosFlow flow(NrQosFlow::NGBR_LOW_LAT_EMBB);
 
-    nrHelper->ActivateDedicatedEpsBearer(ueDevs.Get(0), bearer, tft);
+    // Create a default QoS rule (match-all traffic)
+    Ptr<NrQosRule> rule = Create<NrQosRule>();
+
+    nrHelper->ActivateDedicatedQosFlow(ueDevs.Get(0), flow, rule);
 
     UdpServerHelper server(dlPort);
     ApplicationContainer serverApps = server.Install(ueNodes.Get(0));

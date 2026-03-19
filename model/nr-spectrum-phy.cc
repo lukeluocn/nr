@@ -1723,12 +1723,24 @@ NrSpectrumPhy::SendUlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
 DlHarqInfo
 NrSpectrumPhy::SendDlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
 {
-    // Generate the feedback
     DlHarqInfo harqDlInfo;
     harqDlInfo.m_rnti = rnti;
     harqDlInfo.m_harqProcessId = tbInfo.m_expected.m_harqProcessId;
     harqDlInfo.m_numRetx = tbInfo.m_expected.m_rv;
     harqDlInfo.m_bwpIndex = GetBwpId();
+
+    if (!m_enableHarq)
+    {
+        harqDlInfo.m_harqStatus = DlHarqInfo::ACK;
+
+        NS_LOG_DEBUG("HARQ disabled: force DL ACK for process "
+                     << +tbInfo.m_expected.m_harqProcessId << " RNTI " << rnti);
+
+        m_phyDlHarqFeedbackCallback(harqDlInfo);
+
+        return harqDlInfo;
+    }
+
     if (tbInfo.m_isCorrupted)
     {
         harqDlInfo.m_harqStatus = DlHarqInfo::NACK;
@@ -1738,10 +1750,8 @@ NrSpectrumPhy::SendDlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
         harqDlInfo.m_harqStatus = DlHarqInfo::ACK;
     }
 
-    // Send the feedback
     m_phyDlHarqFeedbackCallback(harqDlInfo);
 
-    // Arrange the history
     if (!tbInfo.m_isCorrupted || tbInfo.m_expected.m_rv == 3)
     {
         NS_LOG_DEBUG("Reset Dl process: " << +tbInfo.m_expected.m_harqProcessId << " for RNTI "
@@ -1756,6 +1766,7 @@ NrSpectrumPhy::SendDlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
                                                   tbInfo.m_expected.m_harqProcessId,
                                                   tbInfo.m_outputOfEM);
     }
+
     return harqDlInfo;
 }
 

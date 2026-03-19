@@ -60,16 +60,6 @@ class NrMacHarqVector : private std::unordered_map<uint8_t, HarqProcess>
         }
     }
 
-    void Reset()
-    {
-        // Keep the slots, just make them all inactive
-        for (auto& kv : *this)
-        {
-            kv.second = HarqProcess(); // default ctor should set m_active=false etc.
-        }
-        m_usedSize = 0;
-    }
-
     /**
      * @brief Reset all HARQ processes in the container.
      *
