@@ -75,7 +75,6 @@ main(int argc, char* argv[])
         LogComponentEnable("CttcHarqValidation", LOG_LEVEL_INFO);
     }
 
-
     // ---- Nodes ----
     NodeContainer gnbNodes;
     NodeContainer ueNodes;

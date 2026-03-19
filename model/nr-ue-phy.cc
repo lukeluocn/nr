@@ -162,11 +162,11 @@ NrUePhy::GetTypeId()
                           MakeBooleanAccessor(&NrUePhy::SetEnableHarq, &NrUePhy::GetEnableHarq),
                           MakeBooleanChecker())
             .AddAttribute("UeMeasurementsFilterPeriod",
-              "Time period for reporting UE measurements, i.e., the"
-              "length of layer-1 filtering.",
-              TimeValue(MilliSeconds(200)),
-              MakeTimeAccessor(&NrUePhy::m_ueMeasurementsFilterPeriod),
-              MakeTimeChecker())
+                          "Time period for reporting UE measurements, i.e., the"
+                          "length of layer-1 filtering.",
+                          TimeValue(MilliSeconds(200)),
+                          MakeTimeAccessor(&NrUePhy::m_ueMeasurementsFilterPeriod),
+                          MakeTimeChecker())
             .AddTraceSource("DlDataSinr",
                             "DL DATA SINR statistics.",
                             MakeTraceSourceAccessor(&NrUePhy::m_dlDataSinrTrace),
@@ -175,8 +175,6 @@ NrUePhy::GetTypeId()
                             "Report the SINR computed for DL CTRL",
                             MakeTraceSourceAccessor(&NrUePhy::m_dlCtrlSinrTrace),
                             "ns3::NrUePhy::DlCtrlSinrTracedCallback")
-
-
 
             .AddTraceSource("ReportUplinkTbSize",
                             "Report allocated uplink TB size for trace.",
@@ -418,7 +416,7 @@ NrUePhy::DoSendControlMessageNow(Ptr<NrControlMessage> msg)
     EnqueueCtrlMsgNow(msg);
 }
 
-void 
+void
 NrUePhy::SetEnableHarq(bool enable)
 {
     NS_LOG_FUNCTION(this << enable);
@@ -438,13 +436,11 @@ NrUePhy::SetEnableHarq(bool enable)
     }
 }
 
-bool 
+bool
 NrUePhy::GetEnableHarq() const
 {
     return m_enableHarq;
 }
-
-
 
 void
 NrUePhy::ProcessDataDci(const SfnSf& ulSfnSf,
@@ -1400,7 +1396,6 @@ NrUePhy::EnqueueDlHarqFeedback(const DlHarqInfo& m)
 {
     NS_LOG_FUNCTION(this);
 
-
     Ptr<NrDlHarqFeedbackMessage> msg = Create<NrDlHarqFeedbackMessage>();
     msg->SetSourceBwp(GetBwpId());
     msg->SetDlHarqFeedback(m);
@@ -1408,9 +1403,9 @@ NrUePhy::EnqueueDlHarqFeedback(const DlHarqInfo& m)
     auto k1It = m_harqIdToK1Map.find(m.m_harqProcessId);
     NS_ASSERT(k1It != m_harqIdToK1Map.end());
 
-    NS_LOG_DEBUG("ReceiveNrDlHarqFeedback"
-                 << " Harq Process " << static_cast<uint32_t>(k1It->first)
-                 << " K1: " << k1It->second << " Frame " << m_currentSlot);
+    NS_LOG_DEBUG("ReceiveNrDlHarqFeedback" << " Harq Process " << static_cast<uint32_t>(k1It->first)
+                                           << " K1: " << k1It->second << " Frame "
+                                           << m_currentSlot);
 
     Time event = m_lastSlotStart + (GetSlotPeriod() * k1It->second);
     if (event <= Simulator::Now())
