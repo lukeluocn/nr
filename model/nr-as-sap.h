@@ -172,7 +172,7 @@ MemberNrAsSapProvider<C>::StartCellSelection(uint32_t arfcn)
     m_owner->DoStartCellSelection(arfcn);
 }
 
-template<class C>
+template <class C>
 void
 MemberNrAsSapProvider<C>::StartCellSelection()
 {
