@@ -8,6 +8,8 @@
 //         rlf and reselection, and state machine checks. Originally nr-test-radio-link-failure)
 //
 
+#include "ns3/nr-gnb-net-device.h"
+#include "ns3/nr-gnb-rrc.h"
 #include "nr-test-radio-link-failure.h"
 
 #include "ns3/core-module.h"
@@ -164,7 +166,7 @@ class NrCellSelectionWithRlfTestCase : public TestCase
      */
     void JumpAway(Vector UeJumpAwayPositionList);
 
-    bool m_isIdealRrc;                     ///< whether the NR is configured to use ideal RRC
+    bool m_isIdealRrc;           ///< whether the NR is configured to use ideal RRC
     Vector m_ueJumpAwayPosition; ///< Position where the UE(s) would jump
 
     /// The current UE RRC state.
@@ -212,6 +214,7 @@ NrCellSelectionWithRlfTestCase::DoRun()
 
     //----frequency related----
     auto bandwidthAndBWPPair = nrHelper->CreateBandwidthParts({{1.93e9, 5e6, 1}}, "UMa");
+
     nrHelper->SetUeAntennaAttribute("NumRows", UintegerValue(1));
     nrHelper->SetUeAntennaAttribute("NumColumns", UintegerValue(1));
     nrHelper->SetUeAntennaAttribute("AntennaElement",
@@ -219,7 +222,7 @@ NrCellSelectionWithRlfTestCase::DoRun()
     nrHelper->SetGnbAntennaAttribute("NumRows", UintegerValue(1));
     nrHelper->SetGnbAntennaAttribute("NumColumns", UintegerValue(1));
     nrHelper->SetGnbAntennaAttribute("AntennaElement",
-                                    PointerValue(CreateObject<IsotropicAntennaModel>()));
+                                     PointerValue(CreateObject<IsotropicAntennaModel>()));
 
     // Enable PMI so we have precoding matrices too
     NrHelper::MimoPmiParams mimoPmiParams;
@@ -251,12 +254,13 @@ NrCellSelectionWithRlfTestCase::DoRun()
     // Create Nodes: eNodeB and UE
     NodeContainer gnbNodes;
     NodeContainer ueNodes;
-    gnbNodes.Create(1);
+    gnbNodes.Create(2);
     ueNodes.Create(1);
 
     // Mobility
     Ptr<ListPositionAllocator> positionAllocGnb = CreateObject<ListPositionAllocator>();
     positionAllocGnb->Add(Vector3D(0, 0, 0));
+    positionAllocGnb->Add(Vector3D(10000, 0, 0));
 
     MobilityHelper mobility;
     mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
@@ -280,6 +284,9 @@ NrCellSelectionWithRlfTestCase::DoRun()
     randomStream += nrHelper->AssignStreams(gnbDevs, randomStream);
     ueDevs = nrHelper->InstallUeDevice(ueNodes, bandwidthAndBWPPair.second);
     randomStream += nrHelper->AssignStreams(ueDevs, randomStream);
+
+    gnbDevs.Get(0)->GetObject<NrGnbNetDevice>()->GetPhy(0)->SetNumerology(0);
+    gnbDevs.Get(1)->GetObject<NrGnbNetDevice>()->GetPhy(0)->SetNumerology(1);
 
     auto ueNetDev = DynamicCast<NrUeNetDevice>(ueDevs.Get(0));
     ueNetDev->GetNas()->Connect();
@@ -348,32 +355,28 @@ NrCellSelectionWithRlfTestCase::DoRun()
         dlClientApps.Start(Seconds(0.27));
         ulServerApps.Start(Seconds(0.27));
         ulClientApps.Start(Seconds(0.27));
-
     }
 
-    auto gnbDev = DynamicCast<NrGnbNetDevice>(gnbDevs.Get(0));
-    DynamicCast<NrUeNetDevice>(ueDevs.Get(0))->GetNas()->Connect(gnbDev->GetCellId(), gnbDev->GetBwpArfcn(0));
-
-    // Check that by second 2, the UE is properly attached to the gNB
-    Simulator::Schedule(Seconds(2),
+    // Check that by second 3, the UE is properly attached to the gNB
+    Simulator::Schedule(Seconds(3),
                         &NrCellSelectionWithRlfTestCase::CheckConnected,
                         this,
                         ueDevs.Get(0),
                         gnbDevs);
 
     // Jump far away to lose the connection
-    Simulator::Schedule(Seconds(4),
-                        &NrCellSelectionWithRlfTestCase::JumpAway,
-                        this,
-                        Vector3D(10000, 0, 0));
-
-    // Let RLF with default settings take its place, and gNB kick out UE
-    // Then teleport back to near the gNB
     Simulator::Schedule(Seconds(6),
                         &NrCellSelectionWithRlfTestCase::JumpAway,
                         this,
+                        Vector3D(10000 - 100, 0, 0));
+
+    // Let RLF with default settings take its place, and gNB kick out UE
+    // Then teleport back to near the gNB
+    Simulator::Schedule(Seconds(9),
+                        &NrCellSelectionWithRlfTestCase::JumpAway,
+                        this,
                         Vector3D(100, 0, 0));
-    Simulator::Schedule(Seconds(8),
+    Simulator::Schedule(Seconds(12),
                         &NrCellSelectionWithRlfTestCase::CheckConnected,
                         this,
                         ueDevs.Get(0),
@@ -395,7 +398,7 @@ NrCellSelectionWithRlfTestCase::DoRun()
     Config::Connect("/NodeList/*/DeviceList/*/NrUeRrc/RadioLinkFailure",
                     MakeCallback(&NrCellSelectionWithRlfTestCase::RadioLinkFailureCallback, this));
 
-    Simulator::Stop(Seconds(9));
+    Simulator::Stop(Seconds(13));
     Simulator::Run();
     Simulator::Destroy();
 } // end of void NrCellSelectionWithRlfTestCase::DoRun ()
@@ -410,7 +413,8 @@ NrCellSelectionWithRlfTestCase::JumpAway(Vector UeJumpAwayPosition)
 }
 
 void
-NrCellSelectionWithRlfTestCase::CheckConnected(Ptr<NetDevice> ueDevice, NetDeviceContainer gnbDevices)
+NrCellSelectionWithRlfTestCase::CheckConnected(Ptr<NetDevice> ueDevice,
+                                               NetDeviceContainer gnbDevices)
 {
     NS_LOG_FUNCTION(ueDevice);
 
@@ -551,11 +555,11 @@ NrCellSelectionWithRlfTestCase::CheckUeExistAtGnb(uint16_t rnti, Ptr<NetDevice> 
 
 void
 NrCellSelectionWithRlfTestCase::UeStateTransitionCallback(std::string context,
-                                                      uint64_t imsi,
-                                                      uint16_t cellId,
-                                                      uint16_t rnti,
-                                                      NrUeRrc::State oldState,
-                                                      NrUeRrc::State newState)
+                                                          uint64_t imsi,
+                                                          uint16_t cellId,
+                                                          uint16_t rnti,
+                                                          NrUeRrc::State oldState,
+                                                          NrUeRrc::State newState)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti << oldState << newState);
     m_lastState = newState;
@@ -563,38 +567,38 @@ NrCellSelectionWithRlfTestCase::UeStateTransitionCallback(std::string context,
 
 void
 NrCellSelectionWithRlfTestCase::ConnectionEstablishedGnbCallback(std::string context,
-                                                             uint64_t imsi,
-                                                             uint16_t cellId,
-                                                             uint16_t rnti)
+                                                                 uint64_t imsi,
+                                                                 uint16_t cellId,
+                                                                 uint16_t rnti)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti);
 }
 
 void
 NrCellSelectionWithRlfTestCase::ConnectionEstablishedUeCallback(std::string context,
-                                                            uint64_t imsi,
-                                                            uint16_t cellId,
-                                                            uint16_t rnti)
+                                                                uint64_t imsi,
+                                                                uint16_t cellId,
+                                                                uint16_t rnti)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti);
 }
 
 void
 NrCellSelectionWithRlfTestCase::ConnectionReleaseAtGnbCallback(std::string context,
-                                                           uint64_t imsi,
-                                                           uint16_t cellId,
-                                                           uint16_t rnti)
+                                                               uint64_t imsi,
+                                                               uint16_t cellId,
+                                                               uint16_t rnti)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti);
 }
 
 void
 NrCellSelectionWithRlfTestCase::PhySyncDetectionCallback(std::string context,
-                                                     uint64_t imsi,
-                                                     uint16_t rnti,
-                                                     uint16_t cellId,
-                                                     std::string type,
-                                                     uint8_t count)
+                                                         uint64_t imsi,
+                                                         uint16_t rnti,
+                                                         uint16_t cellId,
+                                                         std::string type,
+                                                         uint8_t count)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti);
     if (type == "Notify out of sync")
@@ -609,16 +613,15 @@ NrCellSelectionWithRlfTestCase::PhySyncDetectionCallback(std::string context,
 
 void
 NrCellSelectionWithRlfTestCase::RadioLinkFailureCallback(std::string context,
-                                                     uint64_t imsi,
-                                                     uint16_t cellId,
-                                                     uint16_t rnti)
+                                                         uint64_t imsi,
+                                                         uint16_t cellId,
+                                                         uint16_t rnti)
 {
     NS_LOG_FUNCTION(this << imsi << cellId << rnti);
     NS_LOG_DEBUG("RLF at " << Simulator::Now());
     m_radioLinkFailureDetected = true;
     m_numOfOutOfSyncIndications = 0;
 }
-
 
 /*
  * Test Suite
@@ -631,7 +634,7 @@ NrCellSelectionWithRlfTestCase::RadioLinkFailureCallback(std::string context,
  */
 class NrCellSelectionWithRlfTestSuite : public TestSuite
 {
-public:
+  public:
     NrCellSelectionWithRlfTestSuite();
 };
 
