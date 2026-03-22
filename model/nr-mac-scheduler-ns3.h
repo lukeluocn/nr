@@ -555,7 +555,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
      */
     bool IsHarqEnabled() const;
 
-
     bool IsHarqReTxEnable() const override;
 
     /**
@@ -598,7 +597,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
         return static_cast<double>(m_totalTbFirstTxNack) / static_cast<double>(m_totalTbFirstTx);
     }
 
-
     double GetBlerAfterHarq() const
     {
         if (m_totalTbFirstTx == 0)
@@ -610,7 +608,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
         return static_cast<double>(m_totalTbReachedMax) / static_cast<double>(m_totalTbFirstTx);
     }
 
-
     double GetTbReachedMaxRatio() const
     {
         if (m_totalTbFirstTx == 0)
@@ -620,8 +617,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
 
         return static_cast<double>(m_totalTbReachedMax) / static_cast<double>(m_totalTbFirstTx);
     }
-
-
 
     // Trace for HARQ feedback processing
     typedef TracedCallback<uint16_t,   // rnti

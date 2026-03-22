@@ -301,7 +301,7 @@ class NrMacSchedulerUeInfo
 
     NrMacHarqVector m_dlHarq; //!< HARQ process vector for DL
     NrMacHarqVector m_ulHarq; //!< HARQ process vector for UL
-    uint8_t m_nextHarqId{0}; //!< Next HARQ id to use when HARQ is disabled
+    uint8_t m_nextHarqId{0};  //!< Next HARQ id to use when HARQ is disabled
 
     uint32_t m_srsPeriodicity{0}; //!< SRS periodicity
     uint32_t m_srsOffset{0};      //!< SRS offset

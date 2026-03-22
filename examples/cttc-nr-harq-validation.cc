@@ -17,7 +17,8 @@
 // Suggested validation command (fixed seed, reproducible results):
 //   export NS_LOG="NrHarqPhy=level_info|prefix_time:NrMacSchedulerNs3=level_info|prefix_time"
 //
-// ./ns3 run "cttc-nr-harq-validation --enableHarq=1 --maxHarqTx=5 --totalTxPower=-6 --ueDistance=20 --mcs=26 --lambda=2000 --RngSeed=1 --RngRun=1" > harq_on.log 2>&1
+// ./ns3 run "cttc-nr-harq-validation --enableHarq=1 --maxHarqTx=5 --totalTxPower=-6 --ueDistance=20
+// --mcs=26 --lambda=2000 --RngSeed=1 --RngRun=1" > harq_on.log 2>&1
 //
 //   grep -iE "harq|retx|retrans" harq_on.log | head -n 80
 
@@ -67,8 +68,8 @@ main(int argc, char* argv[])
     cmd.AddValue("appStart", "Application start time", appStart);
     cmd.AddValue("logging", "Enable a few logs from code", logging);
     cmd.AddValue("maxHarqTx",
-             "Maximum number of HARQ transmissions (including first transmission)",
-             maxHarqTx);
+                 "Maximum number of HARQ transmissions (including first transmission)",
+                 maxHarqTx);
     cmd.Parse(argc, argv);
 
     if (logging)
@@ -206,7 +207,7 @@ main(int argc, char* argv[])
     Ptr<Ipv4FlowClassifier> classifier =
         DynamicCast<Ipv4FlowClassifier>(flowmonHelper.GetClassifier());
     auto stats = monitor->GetFlowStats();
-     std::cout << "Number of flows: " << stats.size() << std::endl;
+    std::cout << "Number of flows: " << stats.size() << std::endl;
 
     double flowDuration = (simTime - appStart).GetSeconds();
     double sumThr = 0.0;
@@ -226,7 +227,6 @@ main(int argc, char* argv[])
     {
         Ipv4FlowClassifier::FiveTuple t = classifier->FindFlow(kv.first);
         const auto& st = kv.second;
-
 
         std::cout << "Flow " << kv.first << " (" << t.sourceAddress << ":" << t.sourcePort << " -> "
                   << t.destinationAddress << ":" << t.destinationPort << ") proto UDP\n";
@@ -305,13 +305,12 @@ main(int argc, char* argv[])
         std::cout << "(HARQ disabled → no retransmissions, BLER from FlowMonitor)\n";
     }
 
-        std::cout << "BLER before HARQ: " << blerBefore << "\n";
-        std::cout << "BLER after HARQ: " << blerAfter << "\n";
+    std::cout << "BLER before HARQ: " << blerBefore << "\n";
+    std::cout << "BLER after HARQ: " << blerAfter << "\n";
 
-        if (enableHarq)
+    if (enableHarq)
     {
-        std::cout << "% TB reaching maxHarqTx: "
-                  << sched->GetTbReachedMaxRatio() * 100 << " %\n";
+        std::cout << "% TB reaching maxHarqTx: " << sched->GetTbReachedMaxRatio() * 100 << " %\n";
     }
 
     Simulator::Destroy();
