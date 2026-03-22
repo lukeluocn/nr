@@ -208,7 +208,12 @@ NrMacSchedulerNs3::GetTypeId()
                           MakeBooleanAccessor(&NrMacSchedulerNs3::EnableHarq,
                                               &NrMacSchedulerNs3::IsHarqEnabled),
                           MakeBooleanChecker())
-
+/*            .AddAttribute("EnableHarqReTx",
+                          "Enable HARQ retransmissions",
+                          BooleanValue(true),
+                          MakeBooleanAccessor(&NrMacSchedulerNs3::EnableHarqReTx,
+                                              &NrMacSchedulerNs3::IsHarqReTxEnable),
+                          MakeBooleanChecker())*/
             .AddAttribute(
                 "SchedLcAlgorithmType",
                 "Type of the scheduling algorithm that assigns bytes to the different LCs.",
@@ -490,7 +495,7 @@ NrMacSchedulerNs3::EnableHarq(bool enableFlag)
 
         for (auto& itUe : m_ueMap)
         {
-            itUe.second->m_dlHarq.Reset(); // or whatever method exists in your HarqVector type
+            itUe.second->m_dlHarq.Reset(); 
             itUe.second->m_ulHarq.Reset();
         }
     }
@@ -501,6 +506,18 @@ NrMacSchedulerNs3::IsHarqEnabled() const
 {
     return m_enableHarq;
 }
+
+bool
+NrMacSchedulerNs3::IsHarqReTxEnable() const
+{
+    bool enabled = (m_maxHarqTx > 0);
+
+    NS_LOG_DEBUG("IsHarqReTxEnable(): maxHarqTx=" << +m_maxHarqTx
+                   << " => " << enabled);
+
+    return enabled;
+}
+
 
 void
 NrMacSchedulerNs3::SetNrFhSchedSapProvider(NrFhSchedSapProvider* s)
@@ -561,7 +578,7 @@ void
 NrMacSchedulerNs3::SortUlHarq(NrMacSchedulerNs3::ActiveHarqMap* activeUlHarq) const
 {
     NS_LOG_FUNCTION(this);
-    m_schedHarq->SortDlHarq(activeUlHarq);
+    m_schedHarq->SortUlHarq(activeUlHarq);
 }
 
 uint8_t
@@ -1111,6 +1128,7 @@ NrMacSchedulerNs3::MergeHARQ(std::vector<T>* existingFeedbacks,
  * @see UlHarqInfo
  * @see HarqProcess
  */
+
 template <typename T>
 void
 NrMacSchedulerNs3::ProcessHARQFeedbacks(
@@ -1120,10 +1138,36 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
 {
     NS_LOG_FUNCTION(this);
 
-    uint32_t nackReceived = 0;
+    NS_LOG_DEBUG("ProcessHARQFeedbacks: enableHarq=" << m_enableHarq
+                     << " maxHarqTx=" << +m_maxHarqTx
+                     << " direction=" << direction);
 
-    // Total allowed transmissions INCLUDING first transmission
-    const uint8_t maxTotalTx = m_maxHarqTx;
+
+    if (!m_enableHarq)
+    {
+        for (auto it = harqInfo->begin(); it != harqInfo->end(); /* no increment */)
+        {
+            const uint8_t harqId = it->m_harqProcessId;
+            const uint16_t rnti = it->m_rnti;
+
+            auto ueIt = m_ueMap.find(rnti);
+            if (ueIt == m_ueMap.end())
+            {
+                it = harqInfo->erase(it);
+                continue;
+            }
+
+            NrMacHarqVector& ueHarqVector = GetHarqVectorFn(ueIt->second);
+
+            // Treat everything as ACK → immediately release process
+            ueHarqVector.Erase(harqId);
+
+            it = harqInfo->erase(it);
+        }
+        return;
+    }
+
+    size_t nackReceived = 0;
 
     for (auto it = harqInfo->begin(); it != harqInfo->end(); /* no increment */)
     {
@@ -1131,15 +1175,27 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
         const uint16_t rnti = it->m_rnti;
 
         auto ueIt = m_ueMap.find(rnti);
-        NS_ABORT_IF(ueIt == m_ueMap.end());
+        if (ueIt == m_ueMap.end())
+        {
+            it = harqInfo->erase(it);
+            continue;
+        }
 
         NrMacHarqVector& ueHarqVector = GetHarqVectorFn(ueIt->second);
-
         HarqProcess& ueProcess = ueHarqVector.Get(harqId);
 
-        NS_ABORT_IF(!ueProcess.m_active);
-        NS_ABORT_IF(ueProcess.m_dciElement == nullptr);
-        NS_ABORT_IF(ueProcess.m_txAttempts == 0);
+        if (!ueProcess.m_active || ueProcess.m_dciElement == nullptr || ueProcess.m_txAttempts == 0)
+        {
+            NS_LOG_DEBUG("Skipping HARQ feedback for invalid process "
+                         << "rnti=" << rnti
+                         << " harqId=" << +harqId
+                         << " active=" << ueProcess.m_active
+                         << " txAttempts=" << +ueProcess.m_txAttempts
+                         << " dci=" << (ueProcess.m_dciElement != nullptr));
+
+            it = harqInfo->erase(it);
+            continue;
+        }
 
         const bool isAck = it->IsReceivedOk();
         const uint8_t attempts = ueProcess.m_txAttempts;
@@ -1147,32 +1203,80 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
         if (attempts == 1)
         {
             ++m_totalTbFirstTx;
-
             if (!isAck)
             {
                 ++m_totalTbFirstTxNack;
             }
         }
 
-        const bool reachedMax = (!isAck && (attempts >= maxTotalTx));
+
+        NS_LOG_DEBUG("HARQ input: dir=" << direction
+                       << " rnti=" << rnti
+                       << " harqId=" << +harqId
+                       << " isAck=" << isAck
+                       << " attempts=" << +attempts
+                       << " rv=" << +ueProcess.m_dciElement->m_rv
+                       << " maxHarqTx=" << +m_maxHarqTx);
+
+
+        const bool reachedMax = (!isAck && (attempts >= m_maxHarqTx));
+
+        NS_LOG_DEBUG("HARQ decision: dir=" << direction
+               << " rnti=" << rnti
+               << " harqId=" << +harqId
+               << " reachedMax=" << reachedMax);
+
 
         if (isAck || reachedMax)
         {
+            NS_ASSERT(attempts > 0);
+
+            NS_LOG_DEBUG("HARQ END rnti=" << rnti
+                           << " harqId=" << +harqId
+                           << " attempts=" << +attempts
+                           << " rv=" << +ueProcess.m_dciElement->m_rv
+                           << " max=" << +m_maxHarqTx
+                           << " success=" << isAck);
+
+            NS_LOG_DEBUG("HARQ ERASE: rnti=" << rnti
+                           << " harqId=" << +harqId
+                           << " reason=" << (isAck ? "ACK" : "MAX_RETX"));
+
+            NS_LOG_DEBUG("HARQ FINAL STATE rnti=" << rnti
+                << " harqId=" << +harqId
+                << " attempts=" << +attempts
+                << " isAck=" << isAck
+                << " reachedMax=" << reachedMax);
+
             if (reachedMax)
             {
                 ++m_totalTbReachedMax;
             }
 
-            // attempts - 1 = number of retransmissions
             m_harqStats(rnti, harqId, attempts - 1, isAck, reachedMax, direction);
 
-            // Release HARQ process
             ueHarqVector.Erase(harqId);
+
+            auto itAfter = ueHarqVector.Find(harqId);
+            if (itAfter != ueHarqVector.End() && itAfter->second.m_active)
+            {
+                NS_LOG_DEBUG("HARQ ERROR: still ACTIVE after erase! rnti=" << rnti
+                    << " harqId=" << +harqId);
+            }
+            else if (itAfter != ueHarqVector.End())
+            {
+                NS_LOG_DEBUG("HARQ POST-ERASE rnti=" << rnti
+                    << " harqId=" << +harqId
+                    << " active=" << itAfter->second.m_active
+                    << " attempts=" << +itAfter->second.m_txAttempts);
+            }
+
             it = harqInfo->erase(it);
         }
+
+
         else
         {
-            // NACK and retransmission still allowed
             ueProcess.m_status = HarqProcess::RECEIVED_FEEDBACK;
 
             ++nackReceived;
@@ -1181,17 +1285,19 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
             m_harqStats(rnti, harqId, attempts - 1, isAck, reachedMax, direction);
 
             ++it;
+
+            NS_LOG_DEBUG("HARQ RETX DECISION rnti=" << rnti
+                       << " harqId=" << +harqId
+                       << " attempts=" << +attempts
+                       << " rv=" << +ueProcess.m_dciElement->m_rv
+                       << " maxRetx=" << +m_maxHarqTx);
+
         }
     }
 
     NS_ASSERT(harqInfo->size() == nackReceived);
 }
 
-bool
-NrMacSchedulerNs3::IsHarqReTxEnable() const
-{
-    return (m_maxHarqTx > 0);
-}
 
 /**
  * @brief Reset expired HARQ
@@ -1331,27 +1437,56 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeDlHarq,
     for (const auto& feedback : dlHarqFeedback)
     {
         uint16_t rnti = feedback.m_rnti;
-        auto& schedInfo = m_ueMap.find(rnti)->second;
-        auto beamIterator = activeDlHarq->find(schedInfo->m_beamId);
 
-        if (beamIterator == activeDlHarq->end())
+        auto ueIt = m_ueMap.find(rnti);
+        NS_ASSERT(ueIt != m_ueMap.end());
+        auto& schedInfo = ueIt->second;
+
+        auto harqIt = schedInfo->m_dlHarq.Find(feedback.m_harqProcessId);
+        NS_ASSERT(harqIt->second.m_active);
+
+        auto& harqProcess = harqIt->second;
+
+        NS_LOG_INFO("HARQ feedback received: UE=" << rnti
+                     << " harqId=" << +feedback.m_harqProcessId
+                     << " status=" << (feedback.IsReceivedOk() ? "ACK" : "NACK")
+                     << " attempts=" << +harqProcess.m_txAttempts
+                     << " maxHarqTx=" << +m_maxHarqTx);
+
+        NS_ASSERT(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK);
+
+        const uint8_t attempts = harqProcess.m_txAttempts;
+
+        if (!feedback.IsReceivedOk() && attempts < m_maxHarqTx)
         {
-            std::vector<NrMacHarqVector::iterator> harqVector;
-            NS_ASSERT(schedInfo->m_dlHarq.Find(feedback.m_harqProcessId)->second.m_active);
+            auto beamIterator = activeDlHarq->find(schedInfo->m_beamId);
 
-            harqVector.emplace_back(schedInfo->m_dlHarq.Find(feedback.m_harqProcessId));
-            activeDlHarq->emplace(std::make_pair(schedInfo->m_beamId, harqVector));
+            if (beamIterator == activeDlHarq->end())
+            {
+                std::vector<NrMacHarqVector::iterator> harqVector;
+                harqVector.emplace_back(harqIt);
+                activeDlHarq->emplace(std::make_pair(schedInfo->m_beamId, harqVector));
+            }
+            else
+            {
+                beamIterator->second.emplace_back(harqIt);
+            }
+
+            NS_LOG_DEBUG("HARQ RETX ACTIVE DL rnti=" << rnti
+                           << " harqId=" << +feedback.m_harqProcessId
+                           << " attempts=" << +attempts
+                            << " nextAttempt=" << +(attempts + 1)
+                           << " maxRetx=" << +m_maxHarqTx);
         }
         else
         {
-            NS_ASSERT(schedInfo->m_dlHarq.Find(feedback.m_harqProcessId)->second.m_active);
-            beamIterator->second.emplace_back(schedInfo->m_dlHarq.Find(feedback.m_harqProcessId));
+
+            NS_LOG_INFO("HARQ stopped for UE=" << rnti
+                         << " harqId=" << +feedback.m_harqProcessId
+                         << " reason="
+                         << (feedback.IsReceivedOk() ? "ACK" : "MAX_TX_REACHED"));
         }
-        NS_LOG_INFO("Received feedback for UE " << rnti << " ID "
-                                                << static_cast<uint32_t>(feedback.m_harqProcessId)
-                                                << " marked as active");
-        NS_ASSERT(schedInfo->m_dlHarq.Find(feedback.m_harqProcessId)->second.m_status ==
-                  HarqProcess::RECEIVED_FEEDBACK);
+
         if (m_nrFhSchedSapProvider)
         {
             m_nrFhSchedSapProvider->SetActiveHarqUes(GetBwpId(), rnti);
@@ -1360,6 +1495,8 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeDlHarq,
 
     SortDlHarq(activeDlHarq);
 }
+
+
 
 /**
  * @brief Compute the number of activeUL HARQ to perform
@@ -1376,26 +1513,52 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeUlHarq,
                                      const std::vector<UlHarqInfo>& ulHarqFeedback) const
 {
     NS_LOG_FUNCTION(this);
+    NS_ASSERT(activeUlHarq->empty());
 
     for (const auto& feedback : ulHarqFeedback)
     {
         uint16_t rnti = feedback.m_rnti;
-        auto& schedInfo = m_ueMap.find(rnti)->second;
-        auto beamIterator = activeUlHarq->find(schedInfo->m_beamId);
 
-        if (beamIterator == activeUlHarq->end())
+        auto ueIt = m_ueMap.find(rnti);
+        NS_ASSERT(ueIt != m_ueMap.end());
+        auto& schedInfo = ueIt->second;
+
+        auto harqIt = schedInfo->m_ulHarq.Find(feedback.m_harqProcessId);
+        NS_ASSERT(harqIt->second.m_active);
+
+        auto& harqProcess = harqIt->second;
+        const bool isAck = feedback.IsReceivedOk();
+        const uint8_t attempts = harqProcess.m_txAttempts;
+
+        NS_ASSERT(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK);
+
+        if (!isAck && attempts < m_maxHarqTx)
         {
-            std::vector<NrMacHarqVector::iterator> harqVector;
-            NS_ASSERT(schedInfo->m_ulHarq.Find(feedback.m_harqProcessId)->second.m_active);
-            harqVector.emplace_back(schedInfo->m_ulHarq.Find(feedback.m_harqProcessId));
-            activeUlHarq->emplace(std::make_pair(schedInfo->m_beamId, harqVector));
-        }
+            auto beamIterator = activeUlHarq->find(schedInfo->m_beamId);
+
+            if (beamIterator == activeUlHarq->end())
+            {
+                std::vector<NrMacHarqVector::iterator> harqVector;
+                harqVector.emplace_back(harqIt);
+                activeUlHarq->emplace(std::make_pair(schedInfo->m_beamId, harqVector));
+            }
+            else
+            {
+                beamIterator->second.emplace_back(harqIt);
+            }
+            NS_LOG_DEBUG("HARQ RETX ACTIVE UL rnti=" << rnti
+                           << " harqId=" << +feedback.m_harqProcessId
+                           << " attempts=" << +attempts
+                           << " maxRetx=" << +m_maxHarqTx);
+                    }
         else
         {
-            NS_ASSERT(schedInfo->m_ulHarq.Find(feedback.m_harqProcessId)->second.m_active);
-            beamIterator->second.emplace_back(schedInfo->m_ulHarq.Find(feedback.m_harqProcessId));
+            NS_LOG_INFO("HARQ stopped for UE=" << rnti
+                         << " harqId=" << +feedback.m_harqProcessId
+                         << " reason=" << (isAck ? "ACK" : "MAX_TX_REACHED"));
         }
     }
+
     SortUlHarq(activeUlHarq);
 }
 
@@ -1581,14 +1744,46 @@ NrMacSchedulerNs3::DoScheduleDlData(PointInFTPlane* spoint,
 
                 ue.first->m_dlHarq.Insert(&id, harqProcess);
                 ue.first->m_dlHarq.Get(id).m_dciElement->m_harqProcess = id;
+                dci->m_harqProcess = id;
+
+                NS_LOG_DEBUG("DL HARQ NEW | rnti=" << ue.first->m_rnti
+                                << " harqId=" << +id
+                                << " attempts=1"
+                                << " rv=" << +dci->m_rv
+                                << " tbSize=" << dci->m_tbSize
+                                << " symStart=" << +dci->m_symStart
+                                << " numSym=" << +dci->m_numSym);
             }
             else
             {
-                NS_LOG_INFO("Scheduler HARQ disabled: not allocating DL HARQ process for UE "
-                            << ue.first->m_rnti);
+                uint8_t before = ue.first->m_nextHarqId;
 
-                // Keep a deterministic HARQ process id in the DCI, but do not create state.
-                dci->m_harqProcess = 0;
+                uint8_t maxHarq = static_cast<uint8_t>(m_macSchedSapUser->GetNumHarqProcess());
+
+                if (maxHarq > 0)
+                {
+                    id = ue.first->m_nextHarqId++ % maxHarq;
+                }
+                else
+                {
+                    id = 0;
+                }
+
+                dci->m_harqProcess = id;
+
+                NS_LOG_DEBUG("DL HARQ DISABLED | rnti=" << ue.first->m_rnti
+                                << " assignedHarqId=" << +id
+                                << " rv=" << +dci->m_rv
+                                << " tbSize=" << dci->m_tbSize
+                                << " symStart=" << +dci->m_symStart
+                                << " numSym=" << +dci->m_numSym);
+
+                uint8_t after = ue.first->m_nextHarqId;
+
+                NS_LOG_DEBUG("HARQ ID DEBUG | rnti=" << ue.first->m_rnti
+                                << " before=" << +before
+                                << " after=" << +after
+                                << " assigned=" << +id);
             }
 
             // distribute tbsize among the LCs of the UE
@@ -1792,6 +1987,10 @@ NrMacSchedulerNs3::DoScheduleUlData(PointInFTPlane* spoint,
                 HarqProcess harqProcess(true, HarqProcess::WAITING_FEEDBACK, 0, dci);
                 harqProcess.m_txAttempts = 1;
                 ue.first->m_ulHarq.Insert(&id, harqProcess);
+                NS_LOG_DEBUG("HARQ NEW UL rnti=" << ue.first->m_rnti
+               << " harqId=" << +id
+               << " attempts=1"
+               << " rv=" << +dci->m_rv);
 
                 // Make the DCI carry the allocated HARQ process id
                 ue.first->m_ulHarq.Get(id).m_dciElement->m_harqProcess = id;

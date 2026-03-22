@@ -267,14 +267,15 @@ NrSpectrumPhy::IncrementActiveTransmissions()
 void
 NrSpectrumPhy::SetEnableHarq(bool enable)
 {
+    NS_LOG_DEBUG("NrSpectrumPhy::SetEnableHarq enable=" << enable
+                   << " this=" << this);
+
     if (m_enableHarq == enable)
     {
         return;
     }
-    m_enableHarq = enable;
 
-    // Propagate to embedded HARQ module
-    m_harqPhyModule.SetEnableHarq(enable);
+    m_enableHarq = enable;
 
     if (!enable)
     {
@@ -1624,10 +1625,17 @@ NrSpectrumPhy::CheckTransportBlockCorruptionStatus()
             continue;
         }
 
-        const NrErrorModel::NrErrorModelHistory& harqInfoList =
-            m_harqPhyModule.GetHarqProcessInfoDlUl(tbInfo.m_expected.m_isDownlink,
-                                                   rnti,
-                                                   tbInfo.m_expected.m_harqProcessId);
+
+        NrErrorModel::NrErrorModelHistory harqInfoList;
+
+        if (m_enableHarq)
+        {
+            harqInfoList = m_harqPhyModule.GetHarqProcessInfoDlUl(
+                tbInfo.m_expected.m_isDownlink,
+                rnti,
+                tbInfo.m_expected.m_harqProcessId);
+        }
+
 
         NS_ABORT_MSG_IF(!m_errorModelType.IsChildOf(NrErrorModel::GetTypeId()),
                         "The error model must be a child of NrErrorModel");
@@ -1697,27 +1705,41 @@ NrSpectrumPhy::SendUlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
 
     if (!m_enableHarq)
     {
-        NS_LOG_DEBUG("HARQ disabled: forcing UL ACK");
         harqUlInfo.m_receptionStatus = UlHarqInfo::Ok;
-    }
-    else
-    {
-        harqUlInfo.m_receptionStatus = tbInfo.m_isCorrupted ? UlHarqInfo::NotOk : UlHarqInfo::Ok;
+
+        NS_LOG_DEBUG("UL feedback sent: rnti=" << rnti
+                       << " harqId=" << +harqUlInfo.m_harqProcessId
+                       << " status=ACK"
+                       << " corrupted=" << tbInfo.m_isCorrupted);
+
+        m_phyUlHarqFeedbackCallback(harqUlInfo);
+        return;
     }
 
-    // ALWAYS send feedback
+
+
+    const bool isCorrupted = tbInfo.m_isCorrupted;
+    harqUlInfo.m_receptionStatus =
+        isCorrupted ? UlHarqInfo::NotOk : UlHarqInfo::Ok;
+
+    NS_LOG_DEBUG("UL feedback sent: rnti=" << rnti
+                   << " harqId=" << +harqUlInfo.m_harqProcessId
+                   << " status=" << (harqUlInfo.m_receptionStatus == UlHarqInfo::Ok ? "ACK" : "NACK")
+                   << " corrupted=" << isCorrupted);
+
     m_phyUlHarqFeedbackCallback(harqUlInfo);
 
-    // ALWAYS update history (for stats!)
-    if (!tbInfo.m_isCorrupted || tbInfo.m_expected.m_rv == 3)
+    if (!isCorrupted )
     {
-        m_harqPhyModule.ResetUlHarqProcessStatus(rnti, tbInfo.m_expected.m_harqProcessId);
+        m_harqPhyModule.ResetUlHarqProcessStatus(
+            rnti, tbInfo.m_expected.m_harqProcessId);
     }
     else
     {
-        m_harqPhyModule.UpdateUlHarqProcessStatus(rnti,
-                                                  tbInfo.m_expected.m_harqProcessId,
-                                                  tbInfo.m_outputOfEM);
+        m_harqPhyModule.UpdateUlHarqProcessStatus(
+            rnti,
+            tbInfo.m_expected.m_harqProcessId,
+            tbInfo.m_outputOfEM);
     }
 }
 
@@ -1732,33 +1754,42 @@ NrSpectrumPhy::SendDlHarqFeedback(uint16_t rnti, TransportBlockInfo& tbInfo)
 
     if (!m_enableHarq)
     {
-        NS_LOG_DEBUG("HARQ disabled: forcing DL ACK");
         harqDlInfo.m_harqStatus = DlHarqInfo::ACK;
-    }
-    else
-    {
-        harqDlInfo.m_harqStatus = tbInfo.m_isCorrupted ? DlHarqInfo::NACK : DlHarqInfo::ACK;
+
+        NS_LOG_DEBUG("DL feedback sent: rnti=" << rnti
+                       << " harqId=" << +harqDlInfo.m_harqProcessId
+                       << " status=ACK"
+                       << " corrupted=" << tbInfo.m_isCorrupted);
+
+        m_phyDlHarqFeedbackCallback(harqDlInfo);
+        return harqDlInfo;
     }
 
-    // ALWAYS send feedback
+
+
+
+    const bool isCorrupted = tbInfo.m_isCorrupted;
+    harqDlInfo.m_harqStatus =
+        isCorrupted ? DlHarqInfo::NACK : DlHarqInfo::ACK;
+
+    NS_LOG_DEBUG("DL feedback sent: rnti=" << rnti
+                   << " harqId=" << +harqDlInfo.m_harqProcessId
+                   << " status=" << (harqDlInfo.m_harqStatus == DlHarqInfo::ACK ? "ACK" : "NACK")
+                   << " corrupted=" << isCorrupted);
+
     m_phyDlHarqFeedbackCallback(harqDlInfo);
 
-    // ALWAYS update history (for stats!)
-    if (!tbInfo.m_isCorrupted || tbInfo.m_expected.m_rv == 3)
+    if (!isCorrupted)
     {
-        NS_LOG_DEBUG("Reset Dl process: " << +tbInfo.m_expected.m_harqProcessId << " for RNTI "
-                                          << rnti);
-
-        m_harqPhyModule.ResetDlHarqProcessStatus(rnti, tbInfo.m_expected.m_harqProcessId);
+        m_harqPhyModule.ResetDlHarqProcessStatus(
+            rnti, tbInfo.m_expected.m_harqProcessId);
     }
     else
     {
-        NS_LOG_DEBUG("Update Dl process: " << +tbInfo.m_expected.m_harqProcessId << " for RNTI "
-                                           << rnti);
-
-        m_harqPhyModule.UpdateDlHarqProcessStatus(rnti,
-                                                  tbInfo.m_expected.m_harqProcessId,
-                                                  tbInfo.m_outputOfEM);
+        m_harqPhyModule.UpdateDlHarqProcessStatus(
+            rnti,
+            tbInfo.m_expected.m_harqProcessId,
+            tbInfo.m_outputOfEM);
     }
 
     return harqDlInfo;

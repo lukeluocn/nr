@@ -173,16 +173,18 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
             NS_ASSERT_MSG(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK,
                           "Process " << static_cast<uint32_t>(it->first)
                                      << " is not in RECEIVED_FEEDBACK status");
-            harqProcess.m_txAttempts++;
-            harqProcess.m_status = HarqProcess::WAITING_FEEDBACK;
-            harqProcess.m_timer = 0;
 
             auto& dciInfoReTx = harqProcess.m_dciElement;
 
-            uint32_t rbgAssigned =
-                std::count(dciInfoReTx->m_rbgBitmask.begin(), dciInfoReTx->m_rbgBitmask.end(), 1) *
-                dciInfoReTx->m_numSym;
+            uint32_t numRbg =
+                std::count(dciInfoReTx->m_rbgBitmask.begin(),
+                           dciInfoReTx->m_rbgBitmask.end(),
+                           true);
+
+            uint32_t rbgAssigned = numRbg * dciInfoReTx->m_numSym;
             uint32_t rbgAvail = (GetBandwidthInRbg() - startingPoint->m_rbg) * symAvail;
+
+
 
             NS_LOG_INFO("Evaluating space to retransmit HARQ PID="
                         << static_cast<uint32_t>(dciInfoReTx->m_harqProcess) << " for UE="
@@ -306,9 +308,10 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
             allocatedUe.push_back(dciInfoReTx->m_rnti);
 
             NS_ASSERT(dciInfoReTx->m_format == DciInfoElementTdma::DL);
+            const uint8_t nextAttempts = harqProcess.m_txAttempts + 1;
             static const uint8_t rvSequence[4] = {0, 2, 3, 1};
 
-            uint8_t nextRv = rvSequence[(harqProcess.m_txAttempts - 1) % 4];
+            uint8_t nextRv = rvSequence[(nextAttempts - 1) % 4];
 
             auto dci = std::make_shared<DciInfoElementTdma>(dciInfoReTx->m_rnti,
                                                             dciInfoReTx->m_format,
@@ -344,8 +347,14 @@ NrMacSchedulerHarqRr::ScheduleDlHarq(
                 slotInfo.m_rlcPduInfo.push_back(rlcPdu);
             }
             slotAlloc->m_varTtiAllocInfo.push_back(slotInfo);
+
+            harqProcess.m_txAttempts = nextAttempts;
+            harqProcess.m_status = HarqProcess::WAITING_FEEDBACK;
+            harqProcess.m_timer = 0;
+
             ueMap.find(dciInfoReTx->m_rnti)->second->m_dlMRBRetx =
-                dciInfoReTx->m_numSym * rbgAssigned;
+                dciInfoReTx->m_numSym * numRbg;
+
         }
         // If there are still symbols left for the next beam, reset RBG mask
         if (symAvail > 0)
@@ -419,8 +428,6 @@ NrMacSchedulerHarqRr::ScheduleUlHarq(
         HarqProcess& harqProcess = ueMap.find(rnti)->second->m_ulHarq.Find(harqId)->second;
         NS_ASSERT(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK);
 
-        harqProcess.m_status = HarqProcess::WAITING_FEEDBACK;
-        harqProcess.m_timer = 0;
         auto& dciInfoReTx = harqProcess.m_dciElement;
 
         NS_LOG_INFO("Feedback is for UE " << rnti << " process " << +harqId
@@ -433,20 +440,22 @@ NrMacSchedulerHarqRr::ScheduleUlHarq(
 
             NS_ASSERT(dciInfoReTx->m_format == DciInfoElementTdma::UL);
 
+            const uint8_t nextAttempts = harqProcess.m_txAttempts + 1;
             static const uint8_t rvSequence[4] = {0, 2, 3, 1};
+            uint8_t nextRv = rvSequence[(nextAttempts - 1) % 4];
 
-            uint8_t nextRv = rvSequence[(harqProcess.m_txAttempts - 1) % 4];
+            uint8_t newSymStart = startingPoint->m_sym - dciInfoReTx->m_numSym;
 
             auto dci = std::make_shared<DciInfoElementTdma>(dciInfoReTx->m_rnti,
                                                             dciInfoReTx->m_format,
-                                                            dciInfoReTx->m_symStart,
+                                                            newSymStart,
                                                             dciInfoReTx->m_numSym,
                                                             dciInfoReTx->m_mcs,
                                                             dciInfoReTx->m_rank,
                                                             dciInfoReTx->m_precMats,
                                                             dciInfoReTx->m_tbSize,
                                                             0,
-                                                            nextRv, // standard compliant
+                                                            nextRv,
                                                             DciInfoElementTdma::DATA,
                                                             dciInfoReTx->m_bwpIndex,
                                                             dciInfoReTx->m_tpc);
@@ -455,9 +464,10 @@ NrMacSchedulerHarqRr::ScheduleUlHarq(
             harqProcess.m_dciElement = dci;
             dciInfoReTx = harqProcess.m_dciElement;
 
-            startingPoint->m_sym -= dciInfoReTx->m_numSym;
+            startingPoint->m_sym = newSymStart;
 
-            VarTtiAllocInfo slotInfo(dciInfoReTx);
+            VarTtiAllocInfo slotInfo(dciInfoReTx);    
+
             NS_LOG_DEBUG(
                 "UE" << dciInfoReTx->m_rnti << " gets UL symbols "
                      << static_cast<uint32_t>(dciInfoReTx->m_symStart) << "-"
@@ -467,6 +477,10 @@ NrMacSchedulerHarqRr::ScheduleUlHarq(
                      << static_cast<uint32_t>(dciInfoReTx->m_rv) << " RETX");
             slotAlloc->m_varTtiAllocInfo.push_front(slotInfo);
             slotAlloc->m_numSymAlloc += dciInfoReTx->m_numSym;
+
+            harqProcess.m_txAttempts = nextAttempts;
+            harqProcess.m_status = HarqProcess::WAITING_FEEDBACK;
+            harqProcess.m_timer = 0;
 
             ueMap.find(rnti)->second->m_ulMRBRetx = dciInfoReTx->m_numSym * GetBandwidthInRbg();
         }
@@ -542,11 +556,32 @@ NrMacSchedulerHarqRr::BufferHARQFeedback(const std::vector<DlHarqInfo>& dlHarqFe
     {
         if (feedback.m_rnti == rnti && feedback.m_harqProcessId == harqProcess)
         {
+            // Check for duplicate before inserting
+            for (const auto& existing : *dlHarqToRetransmit)
+            {
+                if (existing.m_rnti == rnti &&
+                    existing.m_harqProcessId == harqProcess)
+                {
+                    NS_LOG_DEBUG("HARQ DUPLICATE BUFFER DETECTED rnti=" << rnti
+                        << " harqId=" << +harqProcess
+                        << " existingAttempts=" << +existing.m_numRetx
+                        << " newAttempts=" << +feedback.m_numRetx);
+                }
+            }
+
+            // Insert feedback
             dlHarqToRetransmit->push_back(feedback);
+
+            NS_LOG_DEBUG("HARQ BUFFER rnti=" << rnti
+                << " harqId=" << +harqProcess
+                << " attempts=" << +feedback.m_numRetx
+                << " isAck=" << feedback.IsReceivedOk());
+
             found = true;
             break;
         }
     }
+
     NS_ASSERT(found);
 }
 

@@ -536,26 +536,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
      * @return true if F slots are available for SRS, false otherwise
      */
     bool IsSrsInFSlots() const;
-    /**
-     * @brief Enable HARQ ReTx function
-     *
-     * Remember we introduced the EnableHarqReTx attribute only
-     * for FB calibration example. We want to disable HARQ ReTx
-     * because ReTx are scheduled in OFDMA fashion. In a TDMA simulation,
-     * such retransmissions change the SINR trends in a scenario. Also,
-     * REMEMBER that this solution of disabling the HARQ ReTx not very
-     * optimized because gNB MAC will still buffer the packet and UE
-     * would still transmit the HARQ feedback for the first transmission.
-     *
-     * @param enableFlag If true, it would set the max HARQ ReTx to 3; otherwise it set it to 0
-     */
-    void EnableHarqReTx(bool enableFlag);
-    /**
-     * @brief Is HARQ ReTx enable function
-     *
-     * @return Returns true if HARQ ReTx are enabled; otherwise false
-     */
-    bool IsHarqReTxEnable() const override;
 
     /**
      * @brief Enable or disable the HARQ lifecycle in the scheduler.
@@ -574,6 +554,9 @@ class NrMacSchedulerNs3 : public NrMacScheduler
      * @return true if scheduler HARQ processing is enabled
      */
     bool IsHarqEnabled() const;
+
+
+    bool IsHarqReTxEnable() const override;
 
     /**
      * @brief Sets the default RACH UL
@@ -615,15 +598,6 @@ class NrMacSchedulerNs3 : public NrMacScheduler
         return static_cast<double>(m_totalTbFirstTxNack) / static_cast<double>(m_totalTbFirstTx);
     }
 
-    double GetTbReachedMaxRatio() const
-    {
-        if (m_totalTbFirstTx == 0)
-        {
-            return 0.0;
-        }
-
-        return static_cast<double>(m_totalTbReachedMax) / static_cast<double>(m_totalTbFirstTx);
-    }
 
     double GetBlerAfterHarq() const
     {
@@ -635,6 +609,19 @@ class NrMacSchedulerNs3 : public NrMacScheduler
         // Final BLER proxy: TBs that still failed after exhausting HARQ
         return static_cast<double>(m_totalTbReachedMax) / static_cast<double>(m_totalTbFirstTx);
     }
+
+
+    double GetTbReachedMaxRatio() const
+    {
+        if (m_totalTbFirstTx == 0)
+        {
+            return 0.0;
+        }
+
+        return static_cast<double>(m_totalTbReachedMax) / static_cast<double>(m_totalTbFirstTx);
+    }
+
+
 
     // Trace for HARQ feedback processing
     typedef TracedCallback<uint16_t,   // rnti
