@@ -1715,7 +1715,7 @@ NrMacSchedulerNs3::DoScheduleDlData(PointInFTPlane* spoint,
             {
                 uint8_t before = ue.first->m_nextHarqId;
 
-                uint8_t maxHarq = static_cast<uint8_t>(m_macSchedSapUser->GetNumHarqProcess());
+                auto maxHarq = static_cast<uint8_t>(m_macSchedSapUser->GetNumHarqProcess());
 
                 if (maxHarq > 0)
                 {
