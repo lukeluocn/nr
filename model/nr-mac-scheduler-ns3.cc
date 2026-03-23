@@ -1202,7 +1202,8 @@ NrMacSchedulerNs3::ProcessHARQFeedbacks(
                                         << " rv=" << +ueProcess.m_dciElement->m_rv
                                         << " maxHarqTx=" << +m_maxHarqTx);
 
-        const bool reachedMax = (!isAck && (attempts >= m_maxHarqTx));
+        const uint8_t retransmissions = attempts - 1;
+        const bool reachedMax = (!isAck && (retransmissions >= m_maxHarqTx));
 
         NS_LOG_DEBUG("HARQ decision: dir=" << direction << " rnti=" << rnti << " harqId=" << +harqId
                                            << " reachedMax=" << reachedMax);
@@ -1424,7 +1425,8 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeDlHarq,
 
         const uint8_t attempts = harqProcess.m_txAttempts;
 
-        if (!feedback.IsReceivedOk() && attempts < m_maxHarqTx)
+        const uint8_t retransmissions = attempts - 1;
+        if (!feedback.IsReceivedOk() && retransmissions < m_maxHarqTx)
         {
             auto beamIterator = activeDlHarq->find(schedInfo->m_beamId);
 
@@ -1494,7 +1496,8 @@ NrMacSchedulerNs3::ComputeActiveHarq(ActiveHarqMap* activeUlHarq,
 
         NS_ASSERT(harqProcess.m_status == HarqProcess::RECEIVED_FEEDBACK);
 
-        if (!isAck && attempts < m_maxHarqTx)
+        const uint8_t retransmissions = attempts - 1;
+        if (!isAck && retransmissions < m_maxHarqTx)
         {
             auto beamIterator = activeUlHarq->find(schedInfo->m_beamId);
 
