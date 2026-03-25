@@ -245,7 +245,14 @@ class NrMacScheduler : public Object
      */
     virtual uint8_t GetUlCtrlSyms() const = 0;
 
-    virtual bool IsHarqReTxEnable() const = 0;
+    /**
+     * @deprecated Use MaxHarqTx instead.
+     */
+    virtual bool IsHarqReTxEnable() const
+    {
+        // default fallback (safe for all schedulers)
+        return true;
+    }
 
     virtual bool IsMaxSrsReached() const = 0;
     /**

@@ -802,9 +802,31 @@ class NrGnbPhy : public NrPhy
     void HandleFhDropping();
 
     /**
-     * @brief Prepare and schedule all the events needed for the current slot.
+     * @brief Prepare and schedule all the events required for the current slot.
+     *
+     * This method generates the internal events needed to process the slot,
+     * including scheduling transmissions, receptions, and control signaling
+     * according to the current slot configuration and allocations.
      */
     void FillTheEvent();
+
+    /**
+     * @brief Enable or disable HARQ functionality at the PHY layer.
+     *
+     * When disabled, HARQ feedback handling and related control processing
+     * at the PHY are bypassed. This is useful for experiments where HARQ
+     * needs to be disabled or controlled externally.
+     *
+     * @param enable True to enable HARQ processing, false to disable it.
+     */
+    void SetEnableHarq(bool enable);
+
+    /**
+     * @brief Check whether HARQ functionality is enabled at the PHY layer.
+     *
+     * @return True if HARQ processing is enabled, false otherwise.
+     */
+    bool GetEnableHarq() const;
 
   private:
     NrGnbPhySapUser* m_phySapUser{nullptr}; //!< MAC SAP user pointer, MAC is user of services of
@@ -921,7 +943,8 @@ class NrGnbPhy : public NrPhy
     uint16_t m_csiRsPeriodicity{10};                    //!< Default CSI-RS periodicity
     std::map<uint16_t, std::set<Ptr<NrUeNetDevice>>> m_csiRsOffsetToUes; //!< Offset to UE map
 
-    Time m_lastBfChange; //!< Saves the timestamp when the beamforming vector changes.
+    Time m_lastBfChange;     //!< Saves the timestamp when the beamforming vector changes.
+    bool m_enableHarq{true}; //!< Whether HARQ feedback/control handling is enabled at PHY
 };
 
 } // namespace ns3

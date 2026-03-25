@@ -61,6 +61,23 @@ class NrMacHarqVector : private std::unordered_map<uint8_t, HarqProcess>
     }
 
     /**
+     * @brief Reset all HARQ processes in the container.
+     *
+     * Marks each HARQ process as inactive while preserving the
+     * container structure. All internal state is cleared and the
+     * number of active processes is reset.
+     */
+    void Reset()
+    {
+        // Keep the slots, just make them all inactive
+        for (auto& kv : *this)
+        {
+            kv.second = HarqProcess(); // default ctor sets m_active=false etc.
+        }
+        m_usedSize = 0;
+    }
+
+    /**
      * @brief Erase the selected process
      * @param id ID of the process to erase
      * @return true if the process was erased successfully
@@ -193,13 +210,5 @@ class NrMacHarqVector : private std::unordered_map<uint8_t, HarqProcess>
     uint8_t m_maxSize{0};  //!< Maximum size (or the number of processes stored)
     uint8_t m_usedSize{0}; //!< Number of ACTIVE processes
 };
-
-/**
- * @brief Print HarqProcess onto a ostream
- * @param os Ostream output
- * @param item Item to print
- * @return the Ostream for concatenation
- */
-std::ostream& operator<<(std::ostream& os, const HarqProcess& item);
 
 } // namespace ns3

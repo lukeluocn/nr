@@ -102,6 +102,35 @@ class NrHarqPhy
      */
     void ResetUlHarqProcessStatus(uint16_t rnti, uint8_t id);
 
+    /**
+     * @brief Enable or disable HARQ processing.
+     *
+     * When HARQ is disabled, no retransmissions are scheduled and all
+     * HARQ-related state and history are cleared. The scheduler behaves
+     * as if only first transmissions are allowed.
+     *
+     * @param enable True to enable HARQ retransmissions, false to disable.
+     */
+    void SetEnableHarq(bool enable)
+    {
+        m_enableHarq = enable;
+        if (!m_enableHarq)
+        {
+            m_dlHistory.clear();
+            m_ulHistory.clear();
+        }
+    }
+
+    /**
+     * @brief Get the current HARQ enable status.
+     *
+     * @return True if HARQ retransmissions are enabled, false otherwise.
+     */
+    bool GetEnableHarq() const
+    {
+        return m_enableHarq;
+    }
+
   protected:
     /**
      * @brief Map between a process id and its HARQ history (a vector of pointers)
@@ -160,6 +189,9 @@ class NrHarqPhy
   private:
     HistoryMap m_dlHistory; //!< HARQ history map for DL
     HistoryMap m_ulHistory; //!< HARQ history map for UL
+    // nr-harq-phy.h (private:)
+    bool m_enableHarq{true};
+    mutable NrErrorModel::NrErrorModelHistory m_emptyHistory; // always empty
 };
 
 } // namespace ns3

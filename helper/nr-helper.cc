@@ -2067,4 +2067,35 @@ NrHelper::IsMimoFeedbackEnabled() const
     NS_ABORT_MSG("Unsupported NrHelper::CsiFeedbackFlags combination");
 }
 
+void
+NrHelper::SetHarqEnabled(bool enable)
+{
+    NS_LOG_FUNCTION(this << enable);
+
+    // Scheduler
+    SetSchedulerAttribute("EnableHarq", BooleanValue(enable));
+
+    // gNB MAC
+    SetGnbMacAttribute("EnableHarq", BooleanValue(enable));
+
+    // UE PHY
+    SetUePhyAttribute("EnableHarq", BooleanValue(enable));
+    SetUeSpectrumPhyAttribute("EnableHarq", BooleanValue(enable));
+    SetGnbSpectrumPhyAttribute("EnableHarq", BooleanValue(enable));
+}
+
+void
+NrHelper::SetUeSpectrumPhyAttribute(const std::string& n, const AttributeValue& v)
+{
+    NS_LOG_FUNCTION(this << n);
+    m_ueSpectrumFactory.Set(n, v);
+}
+
+void
+NrHelper::SetGnbSpectrumPhyAttribute(const std::string& n, const AttributeValue& v)
+{
+    NS_LOG_FUNCTION(this << n);
+    m_gnbSpectrumFactory.Set(n, v);
+}
+
 } // namespace ns3
