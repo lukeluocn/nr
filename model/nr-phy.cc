@@ -60,6 +60,10 @@ class NrMemberPhySapProvider : public NrPhySapProvider
 
     uint32_t GetRbNum() const override;
 
+    void RegisterToGnb(uint16_t cellId) override;
+
+    uint32_t GetArfcn() const override;
+
   private:
     NrPhy* m_phy;
 };
@@ -143,6 +147,18 @@ uint32_t
 NrMemberPhySapProvider::GetRbNum() const
 {
     return m_phy->GetRbNum();
+}
+
+void
+NrMemberPhySapProvider::RegisterToGnb(uint16_t cellId)
+{
+    m_phy->RegisterToGnb(cellId);
+}
+
+uint32_t
+NrMemberPhySapProvider::GetArfcn() const
+{
+    return m_phy->DoGetArfcn();
 }
 
 /* ======= */
@@ -833,6 +849,20 @@ NrPhy::PeekSlotAllocInfo(const SfnSf& sfnsf)
     NS_FATAL_ERROR("Didn't found the slot");
 }
 
+void
+NrPhy::PurgeStaleSlotAllocInfo()
+{
+    // Purge any SlotAllocInfo entries whose SfnSf was stamped under a
+    // different numerology (e.g. from the initial temporary BW during
+    // cell selection, before the MIB updates the numerology).
+    m_slotAllocInfo.erase(std::remove_if(m_slotAllocInfo.begin(),
+                                         m_slotAllocInfo.end(),
+                                         [this](const SlotAllocInfo& a) {
+                                             return a.m_sfnSf.GetNumerology() != GetNumerology();
+                                         }),
+                          m_slotAllocInfo.end());
+}
+
 size_t
 NrPhy::SlotAllocInfoSize() const
 {
@@ -972,6 +1002,11 @@ NrPhy::ArfcnToFrequencyHz(uint32_t arfcn)
         NS_ABORT_MSG("ARFCN out of supported FR1/FR2/Patent range");
     }
     return freq;
+}
+
+void
+NrPhy::RegisterToGnb(uint16_t cellId)
+{
 }
 
 } // namespace ns3

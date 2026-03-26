@@ -1786,7 +1786,7 @@ NrSpectrumPhy::ProcessReceivedPacketBurst()
                 RxPacketTraceParams traceParams(tbInfo,
                                                 m_dataErrorModelEnabled,
                                                 rnti,
-                                                ueRx->GetTargetGnb()->GetCellId(),
+                                                ueRx->GetCellId(),
                                                 GetBwpId(),
                                                 cqi);
                 m_rxPacketTraceUe(traceParams);
@@ -1870,7 +1870,7 @@ NrSpectrumPhy::EndRxCtrl()
     {
         if (m_phyRxCtrlEndOkCallback)
         {
-            m_phyRxCtrlEndOkCallback(m_rxControlMessageList, GetBwpId());
+            m_phyRxCtrlEndOkCallback(m_rxControlMessageList, GetNrPhy()->DoGetArfcn());
         }
     }
 

@@ -138,8 +138,8 @@ NrEpcUeNas::Connect()
 {
     NS_LOG_FUNCTION(this);
 
-    // tell RRC to go into connected mode
-    m_asSapProvider->Connect();
+    // start scanning for cells in all configured BWPs
+    m_asSapProvider->StartCellSelection();
 }
 
 void
@@ -147,7 +147,7 @@ NrEpcUeNas::Connect(uint16_t cellId, uint32_t arfcn)
 {
     NS_LOG_FUNCTION(this << cellId << arfcn);
 
-    // force the UE RRC to be camped on a specific eNB
+    // force the UE RRC to be camped on a specific gNB
     m_asSapProvider->ForceCampedOnGnb(cellId, arfcn);
 
     // tell RRC to go into connected mode
