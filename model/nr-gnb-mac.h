@@ -176,6 +176,12 @@ class NrGnbMac : public Object
     void BeamChangeReport(BeamId beamId, uint8_t rnti);
 
     /**
+     * @brief Set the Number of antenna ports
+     * @param antennaPorts number of antenna ports
+     */
+    virtual void SetAntennaPorts(const uint16_t antennaPorts);
+
+    /**
      * TracedCallback signature for DL and UL data scheduling events.
      *
      * @param [in] frame Frame number
@@ -442,6 +448,8 @@ class NrGnbMac : public Object
     void SetPreambleTransMax(uint8_t preambleTransMax);
     void SetRaResponseWindowSize(uint8_t raResponseWindowSize);
     void SetConnEstFailCount(uint8_t connEstFailCount);
+
+    uint16_t m_antennaPorts; //!< Number of antenna ports
 };
 
 } // namespace ns3

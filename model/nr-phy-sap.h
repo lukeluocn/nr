@@ -225,6 +225,12 @@ class NrGnbPhySapUser
     virtual void BeamChangeReport(BeamId beamId, uint8_t rnti) = 0;
 
     /**
+     * @brief Called by the PHY to notify MAC the number of antenna ports. Not in any standard
+     * @param antennaPorts the number of antenna ports
+     */
+    virtual void SetAntennaPorts(const uint16_t antennaPorts) = 0;
+
+    /**
      * @brief PHY requests information from MAC.
      * While MAC normally act as user of PHY services, in this case
      * exceptionally MAC provides information/service to PHY.

@@ -49,6 +49,8 @@ NrMacSchedulerNs3::NrMacSchedulerNs3()
         std::bind(&NrMacSchedulerNs3::GetFhControlMethod, this));
     m_schedHarq->InstallDoesFhAllocationFitFn(
         std::bind_front(&NrMacSchedulerNs3::DoesFhAllocationFit, this));
+    m_schedHarq->InstallGetAntennaPorts(std::bind_front(&NrMacSchedulerNs3::GetAntennaPort, this));
+
     m_schedHarq->InstallReshapeAllocation(
         std::bind_front(&NrMacSchedulerNs3::ReshapeAllocation, this));
     m_schedHarq->InstallGetDlBitmask(std::bind_front(&NrMacSchedulerNs3::GetDlBitmask, this));
@@ -2330,11 +2332,14 @@ bool
 NrMacSchedulerNs3::DoesFhAllocationFit(uint16_t bwpId,
                                        uint32_t mcs,
                                        uint32_t nRegs,
-                                       uint8_t dlRank) const
+                                       uint8_t dlRank,
+                                       uint8_t numSym,
+                                       uint16_t antennaPorts) const
 {
     NS_LOG_FUNCTION(this);
     NS_ASSERT(m_nrFhSchedSapProvider);
-    return m_nrFhSchedSapProvider->DoesAllocationFit(bwpId, mcs, nRegs, dlRank);
+    return m_nrFhSchedSapProvider
+        ->DoesAllocationFit(bwpId, mcs, nRegs, dlRank, numSym, antennaPorts);
 }
 
 /**
@@ -2348,7 +2353,7 @@ NrMacSchedulerNs3::CallNrFhControlForMapUpdate(
     const std::deque<VarTtiAllocInfo>& allocation,
     const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap)
 {
-    m_nrFhSchedSapProvider->UpdateActiveUesMap(GetBwpId(), allocation, ueMap);
+    m_nrFhSchedSapProvider->UpdateActiveUesMap(GetBwpId(), allocation, ueMap, m_antennaPorts);
 }
 
 /**
@@ -2758,6 +2763,19 @@ NrMacSchedulerNs3::GetUlBitmask() const
     ulNotchedRBGsMask = ulNotchedRBGsMask.empty() ? std::vector<bool>(GetBandwidthInRbg(), true)
                                                   : ulNotchedRBGsMask;
     return ulNotchedRBGsMask;
+}
+
+void
+NrMacSchedulerNs3::DoSetAntennaPort(uint16_t antennaPorts)
+{
+    NS_LOG_FUNCTION(this);
+    m_antennaPorts = antennaPorts;
+}
+
+uint16_t
+NrMacSchedulerNs3::GetAntennaPort() const
+{
+    return m_antennaPorts;
 }
 
 std::vector<DciInfoElementTdma>

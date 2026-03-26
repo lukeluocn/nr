@@ -176,6 +176,8 @@ class NrMacSchedSapProvider
 
     virtual bool IsMaxSrsReached() const = 0;
 
+    virtual void SetAntennaPort(uint16_t antennaPort) = 0;
+
   private:
 };
 

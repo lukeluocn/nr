@@ -30,7 +30,9 @@ class NrFhSchedSapProvider
     virtual bool DoesAllocationFit(uint16_t bwpId,
                                    uint32_t mcs,
                                    uint32_t nRegs,
-                                   uint8_t dlRank) = 0;
+                                   uint8_t dlRank,
+                                   uint8_t numSym,
+                                   uint16_t antennaPorts) = 0;
     virtual uint8_t GetFhControlMethod() = 0;
     virtual uint16_t GetNrFhPhysicalCellId() = 0;
     virtual void SetActiveUe(uint16_t bwpId, uint16_t rnti, uint32_t bytes) = 0;
@@ -38,7 +40,8 @@ class NrFhSchedSapProvider
     virtual void UpdateActiveUesMap(
         uint16_t bwpId,
         const std::deque<VarTtiAllocInfo>& allocation,
-        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap) = 0;
+        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+        uint16_t antennaPorts) = 0;
     virtual uint8_t GetMaxMcsAssignable(uint16_t bwpId,
                                         uint32_t reg,
                                         uint32_t rnti,
@@ -47,6 +50,7 @@ class NrFhSchedSapProvider
                                          uint32_t mcs,
                                          uint32_t rnti,
                                          uint8_t dlRank) = 0;
+    virtual uint8_t GetFunctionalSplit() = 0;
 };
 
 /**
@@ -83,7 +87,12 @@ class MemberNrFhSchedSapProvider : public NrFhSchedSapProvider
 
     MemberNrFhSchedSapProvider() = delete;
 
-    bool DoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) override;
+    bool DoesAllocationFit(uint16_t bwpId,
+                           uint32_t mcs,
+                           uint32_t nRegs,
+                           uint8_t dlRank,
+                           uint8_t numSym,
+                           uint16_t antennaPorts) override;
     uint8_t GetFhControlMethod() override;
     uint16_t GetNrFhPhysicalCellId() override;
     void SetActiveUe(uint16_t bwpId, uint16_t rnti, uint32_t bytes) override;
@@ -91,7 +100,8 @@ class MemberNrFhSchedSapProvider : public NrFhSchedSapProvider
     void UpdateActiveUesMap(
         uint16_t bwpId,
         const std::deque<VarTtiAllocInfo>& allocation,
-        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap) override;
+        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+        uint16_t antennaPorts) override;
     uint8_t GetMaxMcsAssignable(uint16_t bwpId,
                                 uint32_t reg,
                                 uint32_t rnti,
@@ -100,6 +110,7 @@ class MemberNrFhSchedSapProvider : public NrFhSchedSapProvider
                                  uint32_t mcs,
                                  uint32_t rnti,
                                  uint8_t dlRank) override;
+    uint8_t GetFunctionalSplit() override;
 
   private:
     C* m_owner; ///< the owner class
@@ -117,9 +128,11 @@ bool
 MemberNrFhSchedSapProvider<C>::DoesAllocationFit(uint16_t bwpId,
                                                  uint32_t mcs,
                                                  uint32_t nRegs,
-                                                 uint8_t dlRank)
+                                                 uint8_t dlRank,
+                                                 uint8_t numSym,
+                                                 uint16_t antennaPorts)
 {
-    return m_owner->DoGetDoesAllocationFit(bwpId, mcs, nRegs, dlRank);
+    return m_owner->DoGetDoesAllocationFit(bwpId, mcs, nRegs, dlRank, numSym, antennaPorts);
 }
 
 template <class C>
@@ -155,9 +168,10 @@ void
 MemberNrFhSchedSapProvider<C>::UpdateActiveUesMap(
     uint16_t bwpId,
     const std::deque<VarTtiAllocInfo>& allocation,
-    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap)
+    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+    uint16_t antennaPorts)
 {
-    return m_owner->DoUpdateActiveUesMap(bwpId, allocation, ueMap);
+    return m_owner->DoUpdateActiveUesMap(bwpId, allocation, ueMap, antennaPorts);
 }
 
 template <class C>
@@ -178,6 +192,13 @@ MemberNrFhSchedSapProvider<C>::GetMaxRegAssignable(uint16_t bwpId,
                                                    uint8_t dlRank)
 {
     return m_owner->DoGetMaxRegAssignable(bwpId, mcs, rnti, dlRank);
+}
+
+template <class C>
+uint8_t
+MemberNrFhSchedSapProvider<C>::GetFunctionalSplit()
+{
+    return m_owner->DoGetFunctionalSplit();
 }
 
 /**

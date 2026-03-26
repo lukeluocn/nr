@@ -134,7 +134,7 @@ class NrFhControl : public Object
      *        one of its UEs has data.
      * @param capacity The fronthaul capacity (in Mbps)
      */
-    void SetCellFhCapacity(uint32_t capacity);
+    void SetCellFhCapacity(uint64_t capacity);
 
     /**
      * @brief Set the overhead for dynamic modulation compression
@@ -170,6 +170,69 @@ class NrFhControl : public Object
      *
      */
     void SetFhNumerology(uint16_t bwpId, uint16_t num);
+
+    /**
+     * @brief Different functional splits (FS) options
+     */
+    enum FunctionalSplit
+    {
+        FS_6,
+        FS_7_3,
+        FS_7_2,
+        FS_7_1,
+    };
+
+    /**
+     * @brief Set the functional split number.
+     * @param fs The functional split type
+     */
+    void SetFunctionalSplit(FunctionalSplit fs);
+
+    /**
+     *
+     * @brief Parameters to calculate FH throughput
+     *
+     * System parameters to compute the throughput carried by the
+     * transport network depending on the functional split.
+     */
+    struct FhThrParams
+    {
+        /**
+         *
+         * @brief FhThrParams struct
+         *
+         * @param bwpId BWP identifier
+         * @param mcs allocated MCS
+         * @param nRegs number of allocated REGs (1 REGs = 1 RB (12 sub-carrier) x 1 symbol)
+         * @param dlRank DL rank (number of MIMO layers)
+         * @param numSym number of allocated symbols
+         * @param antennaPorts number of antenna ports
+         */
+
+        FhThrParams(uint16_t bwpId,
+                    uint32_t mcs,
+                    uint32_t nRegs,
+                    uint8_t dlRank,
+                    uint32_t numSym,
+                    uint16_t antennaPorts)
+            : m_bwpId(bwpId),
+              m_mcs(mcs),
+              m_nRegs(nRegs),
+              m_dlRank(dlRank),
+              m_numSym(numSym),
+              m_antennaPorts(antennaPorts)
+        {
+        }
+
+        uint16_t m_bwpId;
+        uint32_t m_mcs;
+        uint32_t m_nRegs;
+        uint8_t m_dlRank;
+        uint32_t m_numSym;
+        uint16_t m_antennaPorts;
+    };
+
+    FhThrParams params{0, 0, 0, 0, 0, 0};
 
   private:
     /**
@@ -209,11 +272,13 @@ class NrFhControl : public Object
      * @param bwpId the BWP ID
      * @param allocation the allocation structure of a slot
      * @param ueMap UE representation (in the scheduler)
+     * @param antennaPorts the number of antenna ports
      */
     void DoUpdateActiveUesMap(
         uint16_t bwpId,
         const std::deque<VarTtiAllocInfo>& allocation,
-        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap);
+        const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+        uint16_t antennaPorts);
 
     /**
      * @brief Set a UE as active (with active HARQ) for a slot, saving
@@ -229,13 +294,20 @@ class NrFhControl : public Object
      *        fit in the available FH bandwidth.
      *
      * @param bwpId the BWP ID
-     * @param rnti the allocated MCS
+     * @param mcs the allocated MCS
      * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param numSym the number of allocated OFDM symbols
+     * @param antennaPorts the number of antenna ports
      *
      * @return true if the current allocation can fit, false if not
      */
-    bool DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank);
+    bool DoGetDoesAllocationFit(uint16_t bwpId,
+                                uint32_t mcs,
+                                uint32_t nRegs,
+                                uint8_t dlRank,
+                                uint8_t numSym,
+                                uint16_t antennaPorts);
 
     /**
      * @brief Returns the maximum MCS that can be assigned to a
@@ -272,12 +344,14 @@ class NrFhControl : public Object
      * @param nRbgs the number of RBGs
      * @param nSymb the number of symbols
      * @param dlRank the DL rank (number of MIMO layers)
+     * @param antennaPorts the number of antenna ports
      */
     void DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                           uint32_t mcs,
                                           uint32_t nRbgs,
                                           uint32_t nSymb,
-                                          uint8_t dlRank);
+                                          uint8_t dlRank,
+                                          uint16_t antennaPorts);
 
     /**
      * @brief End slot notification from gnb-phy, to track the required fronthaul
@@ -290,14 +364,12 @@ class NrFhControl : public Object
     /**
      * @brief Returns the FH throughput associated to a specific allocation.
      *
-     * @param bwpId the BWP ID
-     * @param mcs the allocated MCS
-     * @param nRegs the number of allocated REGs (1 REGs = 1 RB (12 subcarriers) x 1 symbol)
-     * @param dlRank the DL rank (number of MIMO layers)
+     * @param params is a struct that contains 5G system parameters
+     * to calculate FH throughput
      *
      * @return the calculated FH throughput
      */
-    uint64_t GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) const;
+    uint64_t GetFhThr(const FhThrParams& params) const;
 
     /**
      * @brief Returns the number of all active BWPs, i.e., BWPs with new data
@@ -326,6 +398,18 @@ class NrFhControl : public Object
      */
     uint8_t GetMaxMcs(uint8_t mcsTable, uint16_t modOrder) const;
 
+    /**
+     * @brief Get the functional split option number.
+     * @return the functional split number/type
+     */
+    FunctionalSplit GetFunctionalSplit() const;
+
+    /**
+     * @brief Get the functional split number through the SAP interfaces.
+     * @return the functional split number (uint8_t)
+     */
+    uint8_t DoGetFunctionalSplit() const;
+
     uint16_t m_physicalCellId; //!< Physical cell ID to which the NrFhControl instance belongs to.
 
     // FH Control - PHY SAP
@@ -337,8 +421,9 @@ class NrFhControl : public Object
         m_fhSchedSapUser;                       //!< FH Control - PHY SAP User (per bwpId)
     NrFhSchedSapProvider* m_fhSchedSapProvider; //!< FH Control -  SCHED SAP Provider
 
+    enum FunctionalSplit m_funcSplit;
     enum FhControlMethod m_fhControlMethod;
-    uint32_t m_fhCapacity{
+    uint64_t m_fhCapacity{
         1000}; //!< the available FH capacity (in Mbps) for DL and UL (full-duplex FH link)
     uint8_t m_overheadDyn{32};    //!< the overhead (OH) for dynamic adaptation (in bits)
     uint8_t m_mcsTable{2};        //!< the MCS table
@@ -380,6 +465,14 @@ class NrFhControl : public Object
 
     NrEesmT1 nrEesmT1; //!< MCS table 1
     NrEesmT2 nrEesmT2; //!< MCS table 2
+
+    // Parameters to calculate different Functional Splits (FS) capacities
+    // Reference parameters
+    const double m_prDl{150e6};   //!< DL Peak Rate (PR)
+    const double m_crDl{5e6};     //!< DL Control Rate (CR)
+    const double m_bwDlRef{20e6}; //!< 4G BW
+    const double m_RankDlRef{2};  //!< 4G MIMO layers or MIMO streams
+    const double m_MDlRef{6};     //!< 4G Modulation
 };
 
 } // end namespace ns3

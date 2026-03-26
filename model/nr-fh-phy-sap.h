@@ -29,13 +29,17 @@ class NrFhPhySapProvider
     virtual bool DoesAllocationFit(uint16_t bwpId,
                                    uint32_t mcs,
                                    uint32_t nRegs,
-                                   uint8_t dlRank) = 0;
+                                   uint8_t dlRank,
+                                   uint8_t numSym,
+                                   uint16_t antennaPorts) = 0;
     virtual void UpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                                 uint32_t mcs,
                                                 uint32_t nRbgs,
                                                 uint32_t nSymb,
-                                                uint8_t dlRank) = 0;
+                                                uint8_t dlRank,
+                                                uint16_t antennaPorts) = 0;
     virtual void NotifyEndSlot(uint16_t bwpId, SfnSf currentSlot) = 0;
+    virtual uint8_t GetFunctionalSplit() = 0;
 };
 
 /**
@@ -74,13 +78,20 @@ class MemberNrFhPhySapProvider : public NrFhPhySapProvider
     MemberNrFhPhySapProvider() = delete;
 
     uint8_t GetFhControlMethod() override;
-    bool DoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) override;
+    bool DoesAllocationFit(uint16_t bwpId,
+                           uint32_t mcs,
+                           uint32_t nRegs,
+                           uint8_t dlRank,
+                           uint8_t numSym,
+                           uint16_t antennaPorts) override;
     void UpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                         uint32_t mcs,
                                         uint32_t nRbgs,
                                         uint32_t nSymb,
-                                        uint8_t dlRank) override;
+                                        uint8_t dlRank,
+                                        uint16_t antennaPorts) override;
     void NotifyEndSlot(uint16_t bwpId, SfnSf currentSlot) override;
+    uint8_t GetFunctionalSplit() override;
 
   private:
     C* m_owner; ///< the owner class
@@ -105,9 +116,11 @@ bool
 MemberNrFhPhySapProvider<C>::DoesAllocationFit(uint16_t bwpId,
                                                uint32_t mcs,
                                                uint32_t nRegs,
-                                               uint8_t dlRank)
+                                               uint8_t dlRank,
+                                               uint8_t numSym,
+                                               uint16_t antennaPorts)
 {
-    return m_owner->DoGetDoesAllocationFit(bwpId, mcs, nRegs, dlRank);
+    return m_owner->DoGetDoesAllocationFit(bwpId, mcs, nRegs, dlRank, numSym, antennaPorts);
 }
 
 template <class C>
@@ -116,9 +129,11 @@ MemberNrFhPhySapProvider<C>::UpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                                             uint32_t mcs,
                                                             uint32_t nRbgs,
                                                             uint32_t nSymb,
-                                                            uint8_t dlRank)
+                                                            uint8_t dlRank,
+                                                            uint16_t antennaPorts)
 {
-    return m_owner->DoUpdateTracesBasedOnDroppedData(bwpId, mcs, nRbgs, nSymb, dlRank);
+    return m_owner
+        ->DoUpdateTracesBasedOnDroppedData(bwpId, mcs, nRbgs, nSymb, dlRank, antennaPorts);
 }
 
 template <class C>
@@ -126,6 +141,13 @@ void
 MemberNrFhPhySapProvider<C>::NotifyEndSlot(uint16_t bwpId, SfnSf currentSlot)
 {
     return m_owner->DoNotifyEndSlot(bwpId, currentSlot);
+}
+
+template <class C>
+uint8_t
+MemberNrFhPhySapProvider<C>::GetFunctionalSplit()
+{
+    return m_owner->DoGetFunctionalSplit();
 }
 
 /**

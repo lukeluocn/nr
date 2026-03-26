@@ -9,7 +9,9 @@
 #include "ns3/boolean.h"
 #include "ns3/enum.h"
 #include "ns3/object.h"
+#include "ns3/phased-array-model.h"
 #include "ns3/uinteger.h"
+#include "ns3/uniform-planar-array.h"
 
 namespace ns3
 {
@@ -64,7 +66,7 @@ NrFhControl::GetTypeId()
                           "of a cell.",
                           UintegerValue(1000),
                           MakeUintegerAccessor(&NrFhControl::SetCellFhCapacity),
-                          MakeUintegerChecker<uint32_t>(0, 150000))
+                          MakeUintegerChecker<uint64_t>(0, 1000000))
             .AddAttribute("OverheadDyn",
                           "The overhead for dynamic adaptation (in bits)",
                           UintegerValue(32),
@@ -75,6 +77,19 @@ NrFhControl::GetTypeId()
                           BooleanValue(true),
                           MakeBooleanAccessor(&NrFhControl::SetEnableModComp),
                           MakeBooleanChecker())
+            .AddAttribute("FunctionalSplit",
+                          "Select the functional split applied in the gNB",
+                          EnumValue(NrFhControl::FS_7_2),
+                          MakeEnumAccessor<FunctionalSplit>(&NrFhControl::SetFunctionalSplit,
+                                                            &NrFhControl::GetFunctionalSplit),
+                          MakeEnumChecker(NrFhControl::FS_6,
+                                          "FS_6",
+                                          NrFhControl::FS_7_3,
+                                          "FS_7_3",
+                                          NrFhControl::FS_7_2,
+                                          "FS_7_2",
+                                          NrFhControl::FS_7_1,
+                                          "FS_7_1"))
             .AddTraceSource(
                 "RequiredFhDlThroughput",
                 "Report required fronthaul throughput in DL per BWP (Sfnfn, bwpId, reqFhThr)",
@@ -174,7 +189,7 @@ NrFhControl::DoGetFhControlMethod() const
 }
 
 void
-NrFhControl::SetCellFhCapacity(uint32_t capacity)
+NrFhControl::SetCellFhCapacity(uint64_t capacity)
 {
     NS_LOG_FUNCTION(this);
     m_fhCapacity = capacity;
@@ -192,6 +207,27 @@ NrFhControl::SetEnableModComp(bool v)
 {
     NS_LOG_FUNCTION(this);
     m_enableModComp = v;
+}
+
+void
+NrFhControl::SetFunctionalSplit(FunctionalSplit fs)
+{
+    NS_LOG_FUNCTION(this);
+    NS_LOG_DEBUG("Set the selected functional split: " << fs);
+    m_funcSplit = fs;
+}
+
+NrFhControl::FunctionalSplit
+NrFhControl::GetFunctionalSplit() const
+{
+    NS_LOG_FUNCTION(this);
+    return m_funcSplit;
+}
+
+uint8_t
+NrFhControl::DoGetFunctionalSplit() const
+{
+    return m_funcSplit;
 }
 
 void
@@ -290,7 +326,8 @@ void
 NrFhControl::DoUpdateActiveUesMap(
     uint16_t bwpId,
     const std::deque<VarTtiAllocInfo>& allocation,
-    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap)
+    const std::unordered_map<uint16_t, std::shared_ptr<NrMacSchedulerUeInfo>>& ueMap,
+    uint16_t antennaPorts)
 {
     for (const auto& alloc : allocation)
     {
@@ -311,10 +348,13 @@ NrFhControl::DoUpdateActiveUesMap(
                              << " RNTI: " << rnti);
 
         // Create/Update FH DL Throughput per BWP
-        uint64_t fhDlThr = GetFhThr(bwpId,
-                                    static_cast<uint32_t>(alloc.m_dci->m_mcs),
-                                    static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
-                                    alloc.m_dci->m_rank);
+        FhThrParams fhThrparams = {bwpId,
+                                   static_cast<uint32_t>(alloc.m_dci->m_mcs),
+                                   static_cast<uint32_t>(alloc.m_dci->m_numSym) * numRbs,
+                                   alloc.m_dci->m_rank,
+                                   alloc.m_dci->m_numSym,
+                                   antennaPorts};
+        uint64_t fhDlThr = GetFhThr(fhThrparams);
         if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
         {
             NS_LOG_DEBUG("Create pair for m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
@@ -420,7 +460,12 @@ NrFhControl::GetNumberActiveBwps() const
 }
 
 bool
-NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank)
+NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId,
+                                    uint32_t mcs,
+                                    uint32_t nRegs,
+                                    uint8_t dlRank,
+                                    uint8_t numSym,
+                                    uint16_t antennaPorts)
 {
     NS_LOG_INFO("NrFhControl::DoGetDoesAllocationFit for cell: " << m_physicalCellId << " bwpId: "
                                                                  << bwpId << " mcs: " << mcs
@@ -435,15 +480,18 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs
     {
         numOfActiveBwps++;
     }
-    uint64_t thr = GetFhThr(
+    FhThrParams fhThrparams = {
         bwpId,
         mcs,
         nRegs * static_cast<uint32_t>(m_fhSchedSapUser.at(bwpId)->GetNumRbPerRbgFromSched()),
-        dlRank);
+        dlRank,
+        numSym,
+        antennaPorts};
+    uint64_t thr = GetFhThr(fhThrparams);
 
     if (m_allocThrPerBwp.find(bwpId) == m_allocThrPerBwp.end()) // bwpId not in the map
     {
-        if (thr < (m_fhCapacity / static_cast<uint32_t>(numOfActiveBwps) * 1e6))
+        if (thr < (m_fhCapacity / static_cast<uint64_t>(numOfActiveBwps) * 1e6))
         {
             m_allocThrPerBwp.insert(std::make_pair(bwpId, thr));
             NS_LOG_DEBUG("BWP not in the map, Allocation can be included. BWP Thr: "
@@ -454,7 +502,7 @@ NrFhControl::DoGetDoesAllocationFit(uint16_t bwpId, uint32_t mcs, uint32_t nRegs
         return false;
     } // bwp in the map & we can store the allocation
     if ((m_allocThrPerBwp[bwpId] + thr) <
-        (m_fhCapacity / static_cast<uint32_t>(numOfActiveBwps) * 1e6))
+        (m_fhCapacity / static_cast<uint64_t>(numOfActiveBwps) * 1e6))
     {
         m_allocThrPerBwp[bwpId] += thr;
         NS_LOG_DEBUG(
@@ -473,7 +521,7 @@ NrFhControl::DoGetMaxMcsAssignable(uint16_t bwpId, uint32_t reg, uint32_t rnti, 
     NS_ASSERT_MSG(numOfActiveBwps > 0, "No Active BWPs, sth is wrong");
     NS_ASSERT_MSG(m_enableModComp == true,
                   "DoGetMaxMcsAssignable has no sense without modulation compression enabled");
-    uint32_t availableCapacity = m_fhCapacity / static_cast<uint32_t>(numOfActiveBwps);
+    uint64_t availableCapacity = m_fhCapacity / static_cast<uint64_t>(numOfActiveBwps);
 
     uint16_t numActiveUes = GetNumberActiveUes(bwpId);
     NS_LOG_INFO("BwpId: " << bwpId << " Number of Active UEs: " << numActiveUes);
@@ -525,7 +573,7 @@ NrFhControl::DoGetMaxRegAssignable(uint16_t bwpId, uint32_t mcs, uint32_t rnti, 
     uint16_t numOfActiveBwps =
         GetNumberActiveBwps(); // considers only active BWPs with data in queue
     NS_ASSERT_MSG(numOfActiveBwps > 0, "No Active BWPs, sth is wrong");
-    uint32_t availableCapacity = m_fhCapacity / static_cast<uint32_t>(numOfActiveBwps);
+    uint64_t availableCapacity = m_fhCapacity / static_cast<uint64_t>(numOfActiveBwps);
 
     uint16_t numActiveUes = GetNumberActiveUes(bwpId);
     NS_LOG_INFO("BwpId: " << bwpId << " Number of Active UEs: " << numActiveUes);
@@ -580,7 +628,8 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
                                               uint32_t mcs,
                                               uint32_t nRbgs,
                                               uint32_t nSymb,
-                                              uint8_t dlRank)
+                                              uint8_t dlRank,
+                                              uint16_t antennaPorts)
 {
     // in Dropping, the trace is computed from PHY layer
     uint32_t numRbs =
@@ -589,12 +638,13 @@ NrFhControl::DoUpdateTracesBasedOnDroppedData(uint16_t bwpId,
     // update FH trace and AI trace
     NS_LOG_DEBUG("Update Traces based on Dropped Data");
     // bwpId not in the map
+    FhThrParams fhThrparams = {bwpId, mcs, (numRbs * nSymb), dlRank, nSymb, antennaPorts};
     if (m_reqFhDlThrTracedValuePerBwp.find(bwpId) == m_reqFhDlThrTracedValuePerBwp.end())
     {
         NS_LOG_DEBUG("Create pair for" << " m_reqFhDlThrTracedValuePerBwp.at(" << bwpId
-                                       << "): " << GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank));
+                                       << "): " << GetFhThr(fhThrparams));
     }
-    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(bwpId, mcs, (numRbs * nSymb), dlRank);
+    m_reqFhDlThrTracedValuePerBwp[bwpId] += GetFhThr(fhThrparams);
     NS_LOG_DEBUG("Update m_reqFhDlThrTracedValuePerBwp.at("
                  << bwpId << "): " << m_reqFhDlThrTracedValuePerBwp.at(bwpId));
 
@@ -667,28 +717,72 @@ NrFhControl::DoNotifyEndSlot(uint16_t bwpId, SfnSf currentSlot)
 }
 
 uint64_t
-NrFhControl::GetFhThr(uint16_t bwpId, uint32_t mcs, uint32_t nRegs, uint8_t dlRank) const
+NrFhControl::GetFhThr(const FhThrParams& params) const
 {
-    uint64_t thr;
-    uint16_t numerology = m_fhPhySapUser.at(bwpId)->GetNumerology();
-    NS_ASSERT_MSG(numerology == m_numerologyPerBwp.at(bwpId),
-                  " Numerology has not been configured properly for bwpId: " << bwpId);
+    uint64_t thr = 0;
+    uint16_t numerology = m_fhPhySapUser.at(params.m_bwpId)->GetNumerology();
+    NS_ASSERT_MSG(numerology == m_numerologyPerBwp.at(params.m_bwpId),
+                  " Numerology has not been configured properly for bwpId: " << params.m_bwpId);
     Time slotLength =
         MicroSeconds(static_cast<uint16_t>(1000 / std::pow(2, numerology))); // slot length
-    auto overheadMac = static_cast<uint32_t>(
-        10e6 * 1e-3 / std::pow(2, numerology)); // bits (10e6 (bps) x slot length (in s))
 
-    uint32_t effectiveModulationOrder =
-        m_enableModComp
-            ? (m_mcsTable == 1 ? nrEesmT1.m_mcsMTable->at(mcs) : nrEesmT2.m_mcsMTable->at(mcs))
-            : 32;
+    auto overheadMac{0};
+    auto bwUeDl{0};
+    const std::vector<uint8_t>* mcsMTable =
+        (m_mcsTable == 1) ? nrEesmT1.m_mcsMTable : nrEesmT2.m_mcsMTable;
+    bwUeDl = 12 * ceil(params.m_nRegs / params.m_numSym) * (std::pow(2, numerology)) * 15 * 1e3;
 
-    uint8_t overheadDyn = (m_enableModComp ? m_overheadDyn : 0);
-    thr = ((12 * effectiveModulationOrder * nRegs * dlRank) + overheadDyn + overheadMac +
-           (12 * 2 * 10)) /
-          slotLength.GetSeconds();
-    // added 10 RBs of DCI overhead over 1 symbol, encoded with QPSK
+    // Calculate the transmitted FH throughput based on the selected functional split
+    switch (m_funcSplit)
+    {
+    case FS_6: {
+        // Split 6 centralizes the MAC layer. The fronthaul transmits data from the MAC
+        // layer to the PHY layer, including both packets and control information.
+        thr = (m_prDl + m_crDl) * (bwUeDl / (m_bwDlRef)) * (params.m_dlRank / (m_RankDlRef)) *
+              (mcsMTable->at(params.m_mcs) / m_MDlRef);
+        break;
+    }
+    case FS_7_3: {
+        // Split 7.3 centralizes the channel coding process belonging to the PHY layer.
+        overheadMac = static_cast<uint32_t>(
+            12e6 * 1e-3 / std::pow(2, numerology)); // bits (12e6 (bps) x slot length (in s))
 
+        const std::vector<double>* mcsEcrTable =
+            (m_mcsTable == 1) ? nrEesmT1.m_mcsEcrTable : nrEesmT2.m_mcsEcrTable;
+        const double R = mcsEcrTable->at(params.m_mcs);
+        thr = (m_prDl + m_crDl) * (bwUeDl / m_bwDlRef) * (params.m_dlRank / m_RankDlRef) *
+                  (mcsMTable->at(params.m_mcs) / m_MDlRef) * (1 / R) +
+              overheadMac;
+        break;
+    }
+    case FS_7_2: {
+        overheadMac = static_cast<uint32_t>(
+            10e6 * 1e-3 / std::pow(2, numerology)); // bits (10e6 (bps) x slot length (in s))
+
+        uint32_t effectiveModulationOrder =
+            m_enableModComp ? (m_mcsTable == 1 ? nrEesmT1.m_mcsMTable->at(params.m_mcs)
+                                               : nrEesmT2.m_mcsMTable->at(params.m_mcs))
+                            : 32;
+
+        uint8_t overheadDyn = (m_enableModComp ? m_overheadDyn : 0);
+        thr = ((12 * effectiveModulationOrder * params.m_nRegs * params.m_dlRank) + overheadDyn +
+               overheadMac) /
+              slotLength.GetSeconds();
+        break;
+    }
+    case FS_7_1: {
+        overheadMac = static_cast<uint32_t>(
+            2e6 * 1e-3 / std::pow(2, numerology)); // bits (2e6 (bps) x slot length (in s))
+
+        thr = (12 * 32 * params.m_nRegs * params.m_antennaPorts + overheadMac) /
+              slotLength.GetSeconds();
+        break;
+    }
+    default: {
+        NS_ABORT_MSG("This split cannot be configured in the current version of 5G-LENA.");
+        break;
+    }
+    }
     return thr;
 }
 

@@ -147,7 +147,7 @@ NrMacSchedulerOfdma::ShouldScheduleUeBasedOnFronthaul(
         GetUe(*schedInfoIt)->m_rnti,
         GetUe(*schedInfoIt)->m_dlRank); // maxAssignable is in REGs
     // set a minimum of the maxAssignable equal to 5 RBGs
-    maxAssignable = std::max(maxAssignable, 5 * resourcesAssignable);
+    // maxAssignable = std::max(maxAssignable, 5 * resourcesAssignable);
 
     // the minimum allocation is one resource in freq, containing rbgAssignable
     // in time (REGs)
@@ -336,10 +336,14 @@ NrMacSchedulerOfdma::DeallocateResourcesDueToFronthaulConstraint(
         const auto numAssignedResourcesToUe = GetUe(schedInfoIt)->m_dlRBG.size();
         if (numAssignedResourcesToUe > 0) // UEs with an actual allocation
         {
+            // Add numAntennaPorst for FS_7_1 and FS_8 throughput calculation
+            uint16_t numAntennaPorts = GetAntennaPort();
             if (DoesFhAllocationFit(GetBwpId(),
                                     GetUe(schedInfoIt)->GetDlMcs(),
                                     numAssignedResourcesToUe,
-                                    GetUe(schedInfoIt)->m_dlRank) == 0)
+                                    GetUe(schedInfoIt)->m_dlRank,
+                                    beamSym,
+                                    numAntennaPorts) == 0)
             {
                 // remove allocation if the UE does not fit in the available FH
                 // capacity
