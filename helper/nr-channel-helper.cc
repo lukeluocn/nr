@@ -91,7 +91,9 @@ NrChannelHelper::GetTypeId()
                                 NrChannelHelper::ChannelModel::NYU,
                                 "NYU",
                                 NrChannelHelper::ChannelModel::TwoRay,
-                                "TwoRay"));
+                                "TwoRay",
+                                NrChannelHelper::ChannelModel::SionnaRT,
+                                "SionnaRT"));
     return tid;
 }
 
@@ -127,8 +129,12 @@ NrChannelHelper::CreateChannel(uint8_t flags)
         {
             channelObject = spectrumLossModel;
         }
-        // Set the attributes of the channel model assuming both possible channel models
+
+        // Set the attributes of the channel model assuming both possible channel models exclude Sionna RT channel model.
+        if (m_channelModel != ChannelModel::SionnaRT)
+        {
         channelObject->SetAttributeFailSafe("Scenario", StringValue(GetScenario()));
+        }
         channelObject->SetAttributeFailSafe("ChannelConditionModel",
                                             PointerValue(channelConditionModel));
         NS_LOG_DEBUG("Spectrum loss model: " << spectrumLossModel->GetInstanceTypeId().GetName());
@@ -211,14 +217,13 @@ std::tuple<TypeId, TypeId, TypeId>
 NrChannelHelper::GetBandTypeIdInfo() const
 {
     auto currentChannel =
-        (m_channelModel == ChannelModel::TwoRay) ? ChannelModel::ThreeGpp : m_channelModel;
+        (m_channelModel == ChannelModel::TwoRay || (m_channelModel == ChannelModel::SionnaRT)) ? ChannelModel::ThreeGpp : m_channelModel;
     if (m_supportedCombinations.find(std::make_tuple(currentChannel, m_scenario)) ==
         m_supportedCombinations.end())
     {
         NS_ABORT_MSG(
             "The combination of propagation, channel model and condition is not supported.");
     }
-
     auto propagationTypeId = GetPropagationTypeId();
     auto channelConditionTypeId = GetConditionTypeId();
     auto phasedSpectrumTypeId = GetChannelModelTypeId();
@@ -281,7 +286,7 @@ NrChannelHelper::GetPropagationTypeId() const
 {
     // FTR uses the same propagation model as 3GPP
     auto currentModel =
-        (m_channelModel == ChannelModel::TwoRay) ? ChannelModel::ThreeGpp : m_channelModel;
+        (m_channelModel == ChannelModel::TwoRay || (m_channelModel == ChannelModel::SionnaRT)) ? ChannelModel::ThreeGpp : m_channelModel;
     static std::map<std::pair<ChannelModel, Scenario>, std::pair<TypeId, TypeId>> lookupTable{
         {{ChannelModel::ThreeGpp, Scenario::RMa},
          {ThreeGppRmaPropagationLossModel::GetTypeId(),
@@ -332,7 +337,7 @@ NrChannelHelper::GetPropagationTypeId() const
 void
 NrChannelHelper::AssignChannelsToBands(
     const std::vector<std::reference_wrapper<OperationBandInfo>>& bandInfos,
-    uint8_t flags)
+    uint8_t flags, std::optional<SionnaRtChannelModel::RtPathSolverConfig> RtPathSolverConfig)
 {
     for (auto& band : bandInfos)
     {
@@ -356,6 +361,16 @@ NrChannelHelper::AssignChannelsToBands(
                     // channel model
                     matrixChannel->SetAttributeFailSafe("RfBandwidth",
                                                         DoubleValue(bwp->m_channelBandwidth));
+                }
+
+                // if RT Path Solver config is provided, set it to the Sionna RT channel model if the created channel has one
+                if (RtPathSolverConfig)
+                {
+                    auto sionna = phasedArrayChannel? phasedArrayChannel->GetObject<SionnaRtSpectrumPropagationLossModel>(): nullptr;
+                    if (sionna)
+                    {
+                        sionna->SetRtPathSolverConfig(*RtPathSolverConfig);
+                    }
                 }
                 // Set the frequency of the spectrum propagation loss model if it exists
                 auto nonPhasedArrayChannel = spectrumChannel->GetSpectrumPropagationLossModel();
