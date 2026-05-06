@@ -3384,6 +3384,46 @@ An additional pair of gNB and UE can be enabled to simulate the interference (se
 Example creates one DL flow that goes through only BWP. The example prints on-screen and
 into the database the end-to-end result of the flow of interest.
 
+leo-demo-example.cc
+===================
+This example provides a demo on how to integrate LEO satellites mobility, with appropriate
+3GPP channel settings via the ``NrChannelHelper``` to configure gNBs with the ``NrHelper```.
+It shows how to configure a small NTN (Non-Terrestrial Network) scenario where satellites
+move along circular orbits and communicate with ground nodes using channel and propagation models.
+
+The example instantiates satellite nodes following circular LEO orbits using
+the ``LeoCircularOrbitMobilityModel```. To simplify node creation, we utilize
+the ``LeoOrbitNodeHelper```, to which we can pass arguments to parameterize
+the instantiation of the LEO constellations. The arguments are Altitude,
+Inclination, Number of Planes and Number of Satellites Per Plane.
+These values can be put inside a ``LeoOrbit`` class, a data class that helps dealing with this set of values.
+
+In the ground, a node is created with fixed mobility, which connects to the satellites enabling
+communication within a given 3GPP Scenario that can be defined via command line (``--scenario``);
+the default scenario is "NTN-Rural" and there is a list of choices available
+that can be seen in ``helper/nr-channel-helper.h``
+
+This example is based on prior examples such as the ``leo-circular-orbit-tracing-example``,
+``leo-antenna-orientation`` and ``cttc-3gpp-channel-example``. Default values have been taken from 3GPP TR 38.821.
+
+To execute the it:
+
+.. sourcecode:: terminal
+
+    $ ./ns3 run leo-demo-example --duration=4 \
+    --precision=100 \
+    --duration=4 \
+    --scenario=NTN-Urban \
+    --frequencyHz=3e+10 \
+    --bandwidthHz=4e+8 \
+    --satAntennaGainDb=38.5 \
+    --vsatAntennaGainDb=43.2 \
+    --groundTxPower=33.0 \
+    --satEIRP=10 \
+    --traceFile=/path/to/trace.log \
+    --orbitFile=/path/to/orbit.csv
+
+
 Configuring SU-MIMO
 ###################
 
